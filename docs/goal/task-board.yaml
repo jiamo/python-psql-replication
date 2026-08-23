@@ -162,6 +162,25 @@ tasks:
     required_gates:
       - ".venv/bin/python scripts/live_verify.py"
 
+  - id: PKG-P2-PYPI-PUBLISH-WORKFLOW
+    priority: P2
+    status: DONE_STRONG
+    track: packaging/distribution
+    title: "Add GitHub Actions workflow to publish to PyPI on release via trusted publishing (pcc-style)"
+    latest_evidence: docs/goal/evidence/2026-08-23-pypi-publish-workflow.md
+    latest_update: "2026-08-23 DONE_STRONG: .github/workflows/pypi.yml ported from pcc (release-triggered, environment pypi, id-token trusted publishing, gh-action-pypi-publish) building sdist + wheel since the package is pure Python; uv build produces both artifacts, 50 tests green; one-time PyPI trusted-publisher registration documented in the workflow and evidence."
+    open_boundary: ""
+    milestone: M4
+    depends_on: ["PKG-P2-PYPROJECT-CUTOVER"]
+    rank: 75
+    exit_criteria:
+      - ".github/workflows/pypi.yml publishes to PyPI when a GitHub Release is published, using pypa/gh-action-pypi-publish with id-token trusted publishing and no stored secrets."
+      - "The workflow builds sdist + wheel from pyproject.toml (pure Python, no native hook)."
+      - "The package builds cleanly from pyproject.toml locally."
+    required_gates:
+      - "python3 scripts/goal_state.py validate"
+      - "uv build   # local build gate (pip disabled machine-wide)"
+
   - id: OPS-P1-VERIFY-AUTO-CLEANUP
     priority: P1
     status: DONE_STRONG

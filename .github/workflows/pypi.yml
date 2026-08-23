@@ -1,0 +1,46 @@
+name: Publish to PyPI
+
+# Release-triggered trusted publishing, ported from ~/my/pcc
+# (.github/workflows/workflow.yml). Differences: psql-replication is a
+# pure-Python package so we build BOTH sdist and wheel (no hatch build
+# hook, no platform wheels matrix needed).
+#
+# One-time PyPI-side setup (owner action, not code):
+#   PyPI -> project "psql-replication" -> "Add a new publisher" ->
+#   trusted publisher with:
+#     provider: GitHub
+#     owner: jiamo
+#     repository: python-psql-replication
+#     workflow name: pypi.yml
+#     environment name: pypi
+# After that, no API token or password is stored anywhere: publishing uses
+# the GitHub OIDC id-token.
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  pypi-publish:
+    name: Upload release to PyPI
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install build dependencies
+        run: pip install build
+
+      - name: Build distributions
+        # Pure-Python package: publish sdist + wheel from pyproject.toml.
+        run: python -m build
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
