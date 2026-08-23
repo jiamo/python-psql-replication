@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psql-replication"
-version = "0.0.6"
+version = "0.0.7"
 description = "Pure Python Implementation of PSQL Replication Only data change not DDL build on top of psycopg2."
 readme = "README.rst"
 license = {text = "Apache 2"}
