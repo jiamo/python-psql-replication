@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "psql-replication"
+version = "0.0.6"
+description = "Pure Python Implementation of PSQL Replication Only data change not DDL build on top of psycopg2."
+readme = "README.rst"
+license = {text = "Apache 2"}
+authors = [
+    {name = "jiamo", email = "life.130815@gmail.com"},
+]
+requires-python = ">=3.8"
+dependencies = [
+    "psycopg2-binary",
+]
+
+[tool.setuptools.packages.find]
+include = ["ppsqlreplication*"]

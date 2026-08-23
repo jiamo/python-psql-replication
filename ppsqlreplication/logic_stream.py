@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 
-import psycopg2
+import re
+import time
 import json
+
+import psycopg2
 import logging
 import psycopg2.extras
 from .packet import EventWrapper
@@ -32,10 +35,13 @@ class LogicStreamReader(object):
                  start_lsn=0,
                  slot_name=None,
                  use_add_table_option=True,
+                 blocking=False,
                  ):
 
         self.slot_name = slot_name
-        self.none_times = 0  # we compute the total sleep in logic_stream
+        self.none_times = 0  # consecutive empty polls; drives keepalive feedback
+        self.blocking = blocking
+        self.stream_errors = 0  # consecutive read failures; drives backoff
         self.connection_settings = connection_settings
         self.stream_connection = None
         self.cur = None
@@ -52,9 +58,10 @@ class LogicStreamReader(object):
             only_events, ignored_events)
         only_schema_tables = []
         # AWS POSTGRES don't support the add-table
-        for schema in only_schemas:
-            for table in only_tables:
-                only_schema_tables.append("{}.{}".format(schema, table))
+        if only_schemas and only_tables:
+            for schema in only_schemas:
+                for table in only_tables:
+                    only_schema_tables.append("{}.{}".format(schema, table))
         self.add_table_str = ",".join(only_schema_tables)
         self.use_add_table_option = use_add_table_option
 
@@ -73,7 +80,7 @@ class LogicStreamReader(object):
         options = {
             "include-lsn": True,
         }
-        if self.use_add_table_option:
+        if self.use_add_table_option and self.add_table_str:
             options["add-tables"] = self.add_table_str
 
         self.cur.start_replication(
@@ -114,9 +121,20 @@ class LogicStreamReader(object):
             try:
                 pkt = self.cur.read_message()
             except psycopg2.DatabaseError as error:
-                self.stream_connection.close()
+                self.stream_errors += 1
+                delay = min(30.0, float(2 ** self.stream_errors))
+                logger.warning(
+                    "replication stream error: %s; reconnecting in %.1fs",
+                    error, delay)
+                try:
+                    self.stream_connection.close()
+                except Exception:
+                    logger.exception("failed to close broken stream connection")
                 self.connected_stream = False
+                time.sleep(delay)
                 continue
+
+            self.stream_errors = 0
 
             if not pkt:
                 # we don't have any data, first send some feedback
@@ -125,35 +143,39 @@ class LogicStreamReader(object):
                 # does we need to seed feedback?
                 # If we got 30 None we send back the next_lsn
                 self.none_times += 1
-                # but why 30
                 if self.none_times > 30:
-                    # when there is no change the next_lsn still can increase
+                    # when there is no change the next_lsn still can increase;
+                    # keep feeding the server so the slot does not stall
                     self.send_feedback(self.next_lsn)
                     self.none_times = 0
+                if self.blocking:
+                    # a replication stream should not end because WAL went
+                    # quiet; wait and poll again (opt-in)
+                    time.sleep(0.5)
+                    continue
                 return None
 
-            else:
-                if pkt.data_start > self.flush_lsn:
-                    self.flush_lsn = pkt.data_start
-                try:
-                    payload_json = json.loads(pkt.payload)
-                    self.next_lsn = util.str_lsn_to_int(payload_json["nextlsn"])
-                    changes = payload_json["change"]
-                except json.decoder.JSONDecodeError:
-                    # raise it or handle it ?
-                    # this may be too ugly may be can use regex
-                    # to match '"nextlsn":"2F/804EE880"'
-                    # but I think index may be fast here
-                    logger.error(pkt.payload[0:2000])
-                    next_lsn_index = pkt.payload.index('"nextlsn"')
-                    next_lsn_len = len('"nextlsn"')
-                    next_lsn = pkt.payload[
-                        next_lsn_index + next_lsn_len + 2:  # 2 is :"
-                        next_lsn_index + next_lsn_len + 2 + 11  # 11 is the lsn
-                    ]
-                    self.next_lsn = util.str_lsn_to_int(next_lsn)
-                    changes = []
-
+            if pkt.data_start > self.flush_lsn:
+                self.flush_lsn = pkt.data_start
+            try:
+                payload_json = json.loads(pkt.payload)
+                self.next_lsn = util.str_lsn_to_int(payload_json["nextlsn"])
+                changes = payload_json["change"]
+            except json.decoder.JSONDecodeError:
+                # wal2json emits a keepalive frame that is not JSON;
+                # extract nextlsn from the raw payload. High parts of an
+                # LSN vary from 1 to 8 hex digits, so never slice by a
+                # fixed width.
+                payload = pkt.payload
+                if isinstance(payload, bytes):
+                    payload = payload.decode("utf-8", "replace")
+                match = re.search(
+                    r'"nextlsn"\s*:\s*"([0-9A-Fa-f]+/[0-9A-Fa-f]+)"',
+                    payload)
+                if match is None:
+                    raise WalJsonError(payload)
+                self.next_lsn = util.str_lsn_to_int(match.group(1))
+                changes = []
             if changes:
                 wraper = EventWrapper(
                     changes,

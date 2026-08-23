@@ -1,0 +1,180 @@
+# Structured execution queue. Protocol authority: docs/goal/goal-prompt.md
+# Mutate via narrow structured edits, then validate + resume.
+version: 2
+source_protocol: docs/goal/goal-prompt.md
+active_milestone: M4
+milestone_order: ["M0", "M1", "M2", "M3", "M4"]
+tasks:
+  - id: GOAL-P0-TASK-BOARD-CONTROL-PLANE
+    priority: P0
+    status: DONE_STRONG
+    track: governance/execution
+    title: "Port the structured goal task board and runner-neutral resume selector from pcc"
+    latest_evidence: docs/goal/evidence/2026-08-23-goal-control-plane.md
+    latest_update: "2026-08-23 DONE_STRONG: selector ported stdlib-only, board seeded with 8 audited rows, protocol and AGENTS routing in place; gates green (validate OK 8 tasks, 20 selector tests passed)."
+    open_boundary: ""
+    milestone: M0
+    depends_on: []
+    rank: 0
+    exit_criteria:
+      - "scripts/goal_state.py validates the board and emits CONTINUE, BLOCKED, MILESTONE_COMPLETE or COMPLETE using only the standard library."
+      - "docs/goal/goal-prompt.md is the single protocol authority and AGENTS.md routes every session startup through validate plus resume."
+      - "Focused selector tests cover loader parsing, validation failures, selection ordering, and all four resume outcomes."
+    required_gates:
+      - "python3 scripts/goal_state.py validate"
+      - ".venv/bin/python -m pytest -q tests/test_goal_state.py"
+
+  - id: FIX-P0-IGNORED-SCHEMAS-FILTER
+    priority: P0
+    status: DONE_STRONG
+    track: correctness/filtering
+    title: "EventWrapper applies ignored_tables to the schema field so ignored_schemas never filters"
+    latest_evidence: docs/goal/evidence/2026-08-23-ignored-schemas-filter.md
+    latest_update: "2026-08-23 DONE_STRONG: ignored_schemas branch now tests schema in ignored_schemas; regression test test_ignored_schemas_filters_by_schema_not_table proves an ignored-schema event is dropped while ignored_tables keeps filtering by table; gate green (6 passed)."
+    open_boundary: ""
+    milestone: M1
+    depends_on: []
+    rank: 10
+    exit_criteria:
+      - "ignored_schemas filters by schema and ignored_tables filters by table; a regression test proves an ignored-schema event is dropped."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_packet.py"
+
+  - id: FIX-P0-NONE-FILTER-CTOR-CRASH
+    priority: P0
+    status: DONE_STRONG
+    track: correctness/stream-setup
+    title: "LogicStreamReader crashes with TypeError when only_tables or only_schemas is left default None"
+    latest_evidence: docs/goal/evidence/2026-08-23-none-filter-ctor-crash.md
+    latest_update: "2026-08-23 DONE_STRONG: ctor pair loop guarded by if only_schemas and only_tables, add-tables only sent when add_table_str non-empty; restored import json removed by a prior edit; fixed two self-broken tests in test_logic_stream.py; gate green (15 passed)."
+    open_boundary: ""
+    milestone: M1
+    depends_on: []
+    rank: 20
+    exit_criteria:
+      - "Constructing a reader with no table or schema filters succeeds and omits the add-tables option."
+      - "add-tables is only sent when both only_schemas and only_tables produce pairs."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_logic_stream.py"
+
+  - id: FIX-P0-LSN-FALLBACK-PARSE
+    priority: P0
+    status: DONE_STRONG
+    track: correctness/lsn-parsing
+    title: "Malformed-payload fallback slices a fixed-width LSN and misparses wide high parts"
+    latest_evidence: docs/goal/evidence/2026-08-23-lsn-fallback-parse.md
+    latest_update: "2026-08-23 DONE_STRONG: fallback now regex-extracts nextlsn over the raw payload (bytes decoded first) with any valid LSN width; no-match raises WalJsonError; wide-high-part regression test green; gate green (15 passed)."
+    open_boundary: ""
+    milestone: M1
+    depends_on: []
+    rank: 30
+    exit_criteria:
+      - "Fallback extraction uses a regex over the raw payload and parses LSNs of any valid width, proven by a regression test with a wide high part."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_logic_stream.py"
+
+  - id: TEST-P1-CORE-UNIT-SUITE
+    priority: P1
+    status: DONE_STRONG
+    track: tests/unit
+    title: "Add offline unit suite for LSN utils, row events, filtering and stream reads"
+    latest_evidence: docs/goal/evidence/2026-08-23-core-unit-suite.md
+    latest_update: "2026-08-23 DONE_STRONG: offline suite covers LSN round-trips incl wide high parts, lazy row-event decoding (insert/update/delete), fake-cursor filtered batches, malformed payloads, idle feedback throttling and error reconnects; int_lsn_to_str unpadded for exact round-trip (unused by production); gate green (50 passed)."
+    open_boundary: ""
+    milestone: M2
+    depends_on: ["FIX-P0-IGNORED-SCHEMAS-FILTER", "FIX-P0-NONE-FILTER-CTOR-CRASH", "FIX-P0-LSN-FALLBACK-PARSE"]
+    rank: 40
+    exit_criteria:
+      - "LSN conversions round-trip including wide high parts without a database."
+      - "Insert, update and delete row events decode wal2json payloads lazily."
+      - "Fake-cursor stream tests cover filtered batches, malformed payloads, idle feedback throttling and error reconnects."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/"
+
+  - id: STREAM-P1-BLOCKING-MODE
+    priority: P1
+    status: DONE_STRONG
+    track: robustness/consumption
+    title: "Offer opt-in blocking consumption matching the advertised mysql-replication-style API"
+    latest_evidence: docs/goal/evidence/2026-08-23-blocking-mode.md
+    latest_update: "2026-08-23 DONE_STRONG: blocking=False ctor flag; blocking mode sleeps 0.5s and repolls through idle instead of returning None, keepalive feedback still fires every 30 idle polls; default mode unchanged (returns None on idle); gates green (15 + 50 passed)."
+    open_boundary: ""
+    milestone: M3
+    depends_on: ["TEST-P1-CORE-UNIT-SUITE"]
+    rank: 50
+    exit_criteria:
+      - "A blocking constructor flag makes fetchone wait through idle polls with sleeps and periodic keepalive feedback instead of returning None."
+      - "Default behavior stays return-None-on-idle so existing callers keep working."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_logic_stream.py"
+      - ".venv/bin/python -m pytest -q tests/"
+
+  - id: STREAM-P1-RECONNECT-BACKOFF
+    priority: P1
+    status: DONE_STRONG
+    track: robustness/reconnect
+    title: "Replace silent tight reconnect spin on DatabaseError with logged backoff"
+    latest_evidence: docs/goal/evidence/2026-08-23-reconnect-backoff.md
+    latest_update: "2026-08-23 DONE_STRONG: DatabaseError now logs WARNING, closes the connection in a guarded try/except, sleeps bounded exponential backoff min(30.0, 2**stream_errors) before reconnect, resets counter after success; tests prove close+reconnect with new connection and 2.0s/4.0s doubling; gate green (15 passed)."
+    open_boundary: ""
+    milestone: M3
+    depends_on: ["TEST-P1-CORE-UNIT-SUITE"]
+    rank: 60
+    exit_criteria:
+      - "DatabaseError during read logs the failure, closes the connection and sleeps a bounded interval before reconnecting."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_logic_stream.py"
+
+  - id: PKG-P2-PYPROJECT-CUTOVER
+    priority: P2
+    status: DONE_STRONG
+    track: packaging/distribution
+    title: "Move packaging to pyproject.toml and retire Travis-era scaffolding"
+    latest_evidence: docs/goal/evidence/2026-08-23-pyproject-cutover.md
+    latest_update: "2026-08-23 DONE_STRONG: pyproject.toml is the single packaging source (psycopg2-binary declared once; psycopg2 sdist does not compile on Py3.14); __version__ added to __init__; setup.py/setup.cfg/.travis.yml/travis_pypi_setup.py/requirements.txt/test.py moved to legacy/; README badges for dead services removed; editable install + version print + full suite green (50 passed)."
+    open_boundary: ""
+    milestone: M4
+    depends_on: ["STREAM-P1-BLOCKING-MODE", "STREAM-P1-RECONNECT-BACKOFF"]
+    rank: 70
+    exit_criteria:
+      - "pyproject.toml is the single packaging source with psycopg2 declared once."
+      - "Legacy setup files move under legacy/ and README badges stop referencing dead services."
+      - "Editable install from pyproject succeeds in the project venv."
+    required_gates:
+      - "uv pip install --python .venv/bin/python --quiet -e .   # pip is disabled machine-wide; uv is the sanctioned replacement"
+      - ".venv/bin/python -c 'import ppsqlreplication; print(ppsqlreplication.__version__)'"
+      - ".venv/bin/python -m pytest -q tests/"
+
+  - id: LIVE-P1-DOCKER-POSTGRES-VERIFY
+    priority: P1
+    status: DONE_STRONG
+    track: verification/live
+    title: "Verify LogicStreamReader end-to-end against a real Docker PostgreSQL running wal2json"
+    latest_evidence: docs/goal/evidence/2026-08-23-live-docker-postgres-verify.md
+    latest_update: "2026-08-23 DONE_STRONG: scripts/live_verify.py streams real insert/update/delete from docker postgres:15 + wal2json (slot created, events decoded as Write/Update/DeleteRowEvent, cleanup verified); ran twice PASS; 50 offline tests still green; noted reader takes connection_settings as DSN string and PG15 needs output_plugin_libraries=wal2json."
+    open_boundary: ""
+    milestone: M4
+    depends_on: ["PKG-P2-PYPROJECT-CUTOVER"]
+    rank: 80
+    exit_criteria:
+      - "A Docker PostgreSQL with wal_level=logical and wal2json installed streams real insert/update/delete changes into LogicStreamReader."
+      - "The live verification script is repeatable: it provisions the slot, feeds changes, asserts observed events, and cleans up."
+    required_gates:
+      - ".venv/bin/python scripts/live_verify.py"
+
+  - id: OPS-P1-VERIFY-AUTO-CLEANUP
+    priority: P1
+    status: DONE_STRONG
+    track: operations/verification
+    title: "Stop the docker verification container after every live verification run"
+    latest_evidence: docs/goal/evidence/2026-08-23-verify-auto-cleanup.md
+    latest_update: "2026-08-23 DONE_STRONG: scripts/live_verify.sh provisions docker postgres+wal2json (one-time ready image, later runs fast), verifies, and always removes the container via EXIT trap; ran twice PASS with zero residual containers; apt/libc/volume pitfalls documented."
+    open_boundary: ""
+    milestone: M4
+    depends_on: ["LIVE-P1-DOCKER-POSTGRES-VERIFY"]
+    rank: 90
+    exit_criteria:
+      - "One wrapper command provisions the docker postgres + wal2json, runs the live verification, and removes the container on exit (success or failure)."
+      - "No verification container is left running after the wrapper finishes."
+    required_gates:
+      - "bash scripts/live_verify.sh && ! docker ps --filter name=ppsql-repl-verify --format '{{.Names}}' | grep -q ppsql-repl-verify"

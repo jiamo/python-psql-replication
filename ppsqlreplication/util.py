@@ -1,7 +1,7 @@
 
 
 def int_lsn_to_str(lsn):
-    return "%X/%08X" % ((lsn >> 32) & 0xFFFFFFFF, lsn & 0xFFFFFFFF)
+    return "%X/%X" % ((lsn >> 32) & 0xFFFFFFFF, lsn & 0xFFFFFFFF)
 
 
 def str_lsn_to_int(lsn):

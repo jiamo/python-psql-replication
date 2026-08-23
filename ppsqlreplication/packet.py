@@ -34,7 +34,7 @@ class EventWrapper(object):
             schema = change["schema"]
             if only_schemas is not None and schema not in only_schemas:
                 continue
-            elif ignored_schemas is not None and schema in ignored_tables:
+            elif ignored_schemas is not None and schema in ignored_schemas:
                 continue
 
             row_event = event_class(

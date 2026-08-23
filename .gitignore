@@ -67,4 +67,6 @@ target/
 service_token.json
 mydevice_token
 .cache
+.venv/
+.pytest_cache/
 config.yml
