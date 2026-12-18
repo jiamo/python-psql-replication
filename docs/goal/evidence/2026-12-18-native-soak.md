@@ -145,6 +145,28 @@ Against the baseline on `8e24f80b5`, native throughput rose from 7,576 to
 13,927 rows/s and memory went from 311 MiB and growing to a flat 23 MiB.
 Native still runs at about half of CPython's rate.
 
+## Published: pcc `9a22ec5c9` on origin/main
+
+The three local commits were rebased onto pcc origin/main without conflicts
+or patch changes (`303d6bf21` -> `88a879d96`, `e53b93449` -> `dfd093f23`,
+`725ac0496` -> `9a22ec5c9`) and pushed on 2026-12-19. On the published
+revision the pcc asyncio, extern and generator loop native tests passed
+(32 passed), trust and SCRAM passed with output identical to CPython (input
+key `55519a2f749cf84c`, libSystem only), and the soak passed:
+
+| Run | Rows | Rows/s | Confirmed advances | RSS early / late peak | Bound |
+| --- | --- | --- | --- | --- | --- |
+| CPython 3.15 | 2,977,050 | 24,808 | 4/4 | 28.8 / 29.1 MiB | bounded |
+| Native | 1,725,050 | 14,374 | 4/4 | 23.4 / 23.6 MiB | bounded (37.2 MiB) |
+
+```
+t(s):MiB 154:0 159:23 164:23 169:23 174:23 179:23 184:23 189:23 194:24
+199:23 204:23 209:23 214:23 219:23 224:23 229:23 234:23 239:23 244:23
+249:23 254:24 259:24 264:23 269:23
+```
+
+Soak input key `93636b347ab32d76`. Native throughput is 58% of CPython's.
+
 ## Remaining growth: generator loop iterators (pcc frontend)
 
 The probe still showed about 45 B per operation natively in the

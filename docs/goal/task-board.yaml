@@ -315,8 +315,8 @@ tasks:
     track: verification/pcc
     title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling (fixed in pcc)"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-async-loop.md
-    latest_update: "2026-12-18 DONE_WEAK: pcc 303d6bf21 waits on kqueue/epoll, connects and writes without blocking and applies drain() flow control (47 native asyncio tests passed against CPython). The soak then exposed two pcc leaks, fixed in e53b93449 (owned temporaries passed to c_ptr externs, which leaked every Task's coroutine and result) and 725ac0496 (generator for-loop iterators never released). On 725ac0496 trust and SCRAM pass with output identical to CPython."
-    open_boundary: "The pcc commits 303d6bf21, e53b93449 and 725ac0496 are local on branch pgwire/stdlib-gaps and unpushed (pushing needs authorization; origin/main has moved 2 commits, no overlapping files). Linux arm64 and Windows have no live waitset and keep the 1 ms scan (owner pcc runtime)."
+    latest_update: "2026-12-19 DONE_WEAK: published on pcc origin/main as 88a879d96 (kqueue/epoll readiness, nonblocking connect and writes, drain() flow control), dfd093f23 (owned temporaries passed to c_ptr externs, which leaked every Task's coroutine and result) and 9a22ec5c9 (generator for-loop iterators). On 9a22ec5c9 the pcc native asyncio and regression tests passed (32), and trust and SCRAM passed with output identical to CPython, on macOS arm64."
+    open_boundary: "Only the macOS arm64 kqueue path ran. The Linux x86_64 epoll path compiles but has not run natively on Linux. Linux arm64 and Windows have no live waitset and keep the 1 ms scan (owner pcc runtime)."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 135
@@ -362,12 +362,12 @@ tasks:
 
   - id: VERIFY-P2-NATIVE-SOAK
     priority: P2
-    status: DONE_WEAK
+    status: DONE_STRONG
     track: verification/soak
     title: "Sustained native streaming soak: bounded memory and continuous feedback under pcc"
     latest_evidence: docs/goal/evidence/2026-12-18-native-soak.md
-    latest_update: "2026-12-18 DONE_WEAK: 120 s soak with RSS bound 1.25x early peak + 8 MiB (scripts/rss_bound.py). On pcc 725ac0496 native streamed 1,671,300 rows (13,927 rows/s) once and in order, confirmed_flush_lsn advanced 3/3, RSS flat at 23.3 MiB (bound 37.2); CPython 26,243 rows/s at 28.9 MiB. On published 8e24f80b5 native grew 87 to 311 MiB and failed the bound."
-    open_boundary: "Passes only on the local pcc commits e53b93449 and 725ac0496 (unpushed, owner pcc). Native throughput is about half of CPython."
+    latest_update: "2026-12-19 DONE_STRONG: on published pcc 9a22ec5c9 the 120 s soak streamed 1,725,050 rows natively (14,374 rows/s) once and in order, confirmed_flush_lsn advanced 4/4, RSS flat at 23.4-23.6 MiB (bound 37.2 MiB = 1.25 x early peak + 8 MiB); CPython 24,808 rows/s at 29.1 MiB. Published 8e24f80b5 grew 87 to 311 MiB and failed the bound. Native throughput is 58% of CPython (not an exit criterion)."
+    open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 160

@@ -79,6 +79,21 @@ On `725ac0496` the native soak streamed 13,927 rows/s with RSS flat at
 23 MiB for 120 s, and the trust and SCRAM gates passed with output
 identical to CPython.
 
+## Published
+
+The three commits were rebased onto pcc origin/main without conflicts or
+patch changes and pushed on 2026-12-19: `88a879d96` (event loop, was
+`303d6bf21`), `dfd093f23` (extern temporaries, was `e53b93449`) and
+`9a22ec5c9` (generator loop iterators, was `725ac0496`). On `9a22ec5c9` the
+native asyncio tests (`test_native_asyncio_nonblocking_streams.py`,
+`test_native_asyncio_stdlib_no_libpython.py`, `test_native_asyncio_taskgroup.py`)
+and the two new regression tests passed (32 passed); trust and SCRAM passed
+with output identical to CPython; the soak streamed 14,374 rows/s with RSS
+flat at 23 MiB.
+
+Only the kqueue path ran here (macOS arm64). The epoll path for Linux x86_64
+compiles but has not been exercised natively on Linux.
+
 ## pcc gaps found on the way (not fixed here)
 
 Each has a native reproducer in the session scratchpad; none is worked around
