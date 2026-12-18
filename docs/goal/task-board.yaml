@@ -294,12 +294,12 @@ tasks:
 
   - id: PCC-P1-NATIVE-STREAM-VERIFY
     priority: P1
-    status: DONE_WEAK
+    status: DONE_STRONG
     track: verification/pcc
     title: "Compile the same asyncio verification with pcc (strict no-libpython) and stream real changes natively"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
-    latest_update: "2026-12-18 DONE_WEAK: native executable (strict no-libpython, libSystem only, 144s/2.82GiB) streamed the same insert/update/delete events as CPython against Docker PG 15 + wal2json; confirmed_flush_lsn matched. Passes only with PCC_CHECKOUT=the uncommitted pcc worktree pgwire/stdlib-gaps."
-    open_boundary: "The default gate (PCC_CHECKOUT=~/my/pcc) fails until the pcc hmac/hashlib/json fixes land upstream (owner pcc; uncommitted, no issue yet). pcc json.loads trusts its str annotation without a guard (unsound, owner pcc)."
+    latest_update: "2026-12-18 DONE_STRONG: the pcc hmac/hashlib/json fixes are published on pcc origin/main (014409802). On published pcc 8e24f80b5 the native executable (strict no-libpython, libSystem only) streamed the same insert/update/delete events as CPython against Docker PG 15 + wal2json; also passed on local 303d6bf21, e53b93449 and 725ac0496. json.loads now type-checks its argument and accepts bytes."
+    open_boundary: ""
     milestone: M5
     depends_on: ["LIVE-P1-ASYNC-DOCKER-VERIFY"]
     rank: 130
@@ -309,14 +309,33 @@ tasks:
     required_gates:
       - "bash scripts/pcc_native_verify.sh"
 
+  - id: PCC-P1-NATIVE-ASYNC-LOOP
+    priority: P1
+    status: DONE_WEAK
+    track: verification/pcc
+    title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling (fixed in pcc)"
+    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-async-loop.md
+    latest_update: "2026-12-18 DONE_WEAK: pcc 303d6bf21 waits on kqueue/epoll, connects and writes without blocking and applies drain() flow control (47 native asyncio tests passed against CPython). The soak then exposed two pcc leaks, fixed in e53b93449 (owned temporaries passed to c_ptr externs, which leaked every Task's coroutine and result) and 725ac0496 (generator for-loop iterators never released). On 725ac0496 trust and SCRAM pass with output identical to CPython."
+    open_boundary: "The pcc commits 303d6bf21, e53b93449 and 725ac0496 are local on branch pgwire/stdlib-gaps and unpushed (pushing needs authorization; origin/main has moved 2 commits, no overlapping files). Linux arm64 and Windows have no live waitset and keep the 1 ms scan (owner pcc runtime)."
+    milestone: M5
+    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
+    rank: 135
+    exit_criteria:
+      - "pcc's asyncio loop waits on kqueue/epoll readiness: open_connection connects without blocking, StreamWriter.write never parks the thread, drain() applies flow control and an idle wait does not wake every millisecond; each is a pcc native test compared with CPython."
+      - "The replication gates (trust and SCRAM) pass natively on that pcc revision."
+    required_gates:
+      - "pcc: uv run pytest -n 2 -q tests/python/test_native_asyncio_nonblocking_streams.py tests/python/test_native_asyncio_stdlib_no_libpython.py tests/python/test_native_asyncio_taskgroup.py"
+      - "bash scripts/pcc_native_verify.sh"
+      - "bash scripts/pcc_native_verify.sh --auth scram"
+
   - id: PCC-P2-NATIVE-SCRAM
     priority: P2
-    status: DONE_WEAK
+    status: DONE_STRONG
     track: verification/pcc
     title: "Native SCRAM-SHA-256 authentication under pcc"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
-    latest_update: "2026-12-18 DONE_WEAK: native SCRAM-SHA-256 (client proof and server signature) authenticated and streamed identically to CPython, using the patched pcc hashlib.pbkdf2_hmac and hmac."
-    open_boundary: "Passes only with the uncommitted pcc worktree; owner pcc must land pbkdf2_hmac and the digestmod-correct hmac."
+    latest_update: "2026-12-18 DONE_STRONG: on published pcc 8e24f80b5 (pbkdf2_hmac and digestmod-correct hmac from 014409802) native SCRAM-SHA-256 authenticated and streamed identically to CPython; also passed on local 725ac0496."
+    open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 140
@@ -331,28 +350,28 @@ tasks:
     track: verification/pcc
     title: "Native TLS for the replication stream under pcc"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
-    latest_update: "2026-12-18 BLOCKED: CPython TLS run passed; native run stops with NotImplementedError: TLS needs asyncio StreamWriter.start_tls. pcc asyncio has no start_tls and pcc ssl is a context shell; pcc-gateway TLS cannot upgrade an existing plaintext socket."
-    open_boundary: "Owner pcc (asyncio start_tls over a TLS provider) or pcc-gateway (TLS upgrade on an existing fd). Unblocked when the native run of --sslmode require passes."
+    latest_update: "2026-12-18 BLOCKED: CPython TLS run passed; native run stops with NotImplementedError: TLS needs asyncio StreamWriter.start_tls. TLS is owned by pcc-gateway (workspace AGENTS.md: TLS provider interfaces); pcc ssl is only a compatibility shell without an engine."
+    open_boundary: "Owner pcc-gateway: client TLS upgrade on an already connected stream (PostgreSQL SSLRequest then handshake, STARTTLS style). Its provider ABI already accepts an existing fd (new_client_connection(context, fd, server_name)); its client entry point only connects and handshakes in one step. Gateway policy requires verification and a DNS identity, so the native gate is sslmode=verify-full with a DNS name, not sslmode=require."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 150
     exit_criteria:
       - "The native executable streams changes over TLS (sslmode=require) against the Docker PostgreSQL."
     required_gates:
-      - "bash scripts/pcc_native_verify.sh --sslmode require"
+      - "bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full (after pcc-gateway client TLS upgrade lands)"
 
   - id: VERIFY-P2-NATIVE-SOAK
     priority: P2
-    status: TODO_NEEDS_DESIGN
+    status: DONE_WEAK
     track: verification/soak
     title: "Sustained native streaming soak: bounded memory and continuous feedback under pcc"
-    latest_evidence: ""
-    latest_update: "2026-12-18 TODO_NEEDS_DESIGN: added with route C."
-    open_boundary: "Not started; duration and RSS bound to be fixed from the first native run."
+    latest_evidence: docs/goal/evidence/2026-12-18-native-soak.md
+    latest_update: "2026-12-18 DONE_WEAK: 120 s soak with RSS bound 1.25x early peak + 8 MiB (scripts/rss_bound.py). On pcc 725ac0496 native streamed 1,671,300 rows (13,927 rows/s) once and in order, confirmed_flush_lsn advanced 3/3, RSS flat at 23.3 MiB (bound 37.2); CPython 26,243 rows/s at 28.9 MiB. On published 8e24f80b5 native grew 87 to 311 MiB and failed the bound."
+    open_boundary: "Passes only on the local pcc commits e53b93449 and 725ac0496 (unpushed, owner pcc). Native throughput is about half of CPython."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 160
     exit_criteria:
-      - "A native run streams a continuous write load for the recorded duration with every change delivered once, slot confirmed_flush_lsn advancing, and RSS within the recorded bound; the same run on CPython is the reference."
+      - "A native run streams a continuous write load for the recorded duration (120 s) with every change delivered once, slot confirmed_flush_lsn advancing, and RSS within the recorded bound (last-quarter peak <= 1.25 x first-quarter peak + 8 MiB); the same run on CPython is the reference."
     required_gates:
-      - "bash scripts/pcc_native_verify.sh --soak"
+      - "bash scripts/pcc_native_verify.sh --soak 120"

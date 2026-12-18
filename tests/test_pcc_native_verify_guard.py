@@ -82,6 +82,7 @@ def fake_env(tmp_path):
         "PCC_CHECKOUT": str(checkout),
         "PPSQL_NATIVE_DIR": str(tmp_path / "out"),
         "FAKE_WATCHDOG_PIDFILE": str(tmp_path / "watchdog.pid"),
+        "PPSQL_PCC_MIN_REV": "HEAD",
     })
     for key in ("PPSQL_VNODE_MIN_FREE_PCT", "PPSQL_VNODE_STOP_FREE_PCT"):
         env.pop(key, None)
@@ -97,6 +98,16 @@ def run_guarded(env, **extra):
 def results(tmp_path):
     out = tmp_path / "out"
     return [json.loads(p.read_text()) for p in out.glob("*/compile.result.json")]
+
+
+def test_refuses_pcc_checkout_without_required_revision(fake_env):
+    tmp_path, env = fake_env
+    proc = run_guarded(env, PPSQL_VNODE_MIN_FREE_PCT="0",
+                       PPSQL_PCC_MIN_REV="0000000000000000000000000000000000000000",
+                       FAKE_WATCHDOG_MODE="enfile")
+    assert proc.returncode == 2, proc.stderr
+    assert "does not contain pcc" in proc.stderr
+    assert not (tmp_path / "watchdog.pid").exists()
 
 
 def test_refuses_to_start_below_minimum_headroom(fake_env):

@@ -19,7 +19,8 @@
 # retries after ENFILE.
 #
 # Environment:
-#   PCC_CHECKOUT      pcc checkout or linked worktree to compile with (default ~/my/pcc)
+#   PCC_CHECKOUT      pcc checkout or linked worktree to compile with (default ~/my/pcc);
+#                     it must contain pcc 014409802
 #   PPSQL_NATIVE_DIR  build/output directory (default build/pcc-native)
 #   PPSQL_VNODE_MIN_FREE_PCT  minimum free vnode share to start (default 25)
 #   PPSQL_VNODE_STOP_FREE_PCT free share that interrupts the compile (default half the minimum)
@@ -78,6 +79,14 @@ require_vnode_headroom() {  # stage
 require_vnode_headroom start
 
 # ---------------------------------------------------------------- identity
+# The native client needs hmac digestmod, hashlib.pbkdf2_hmac and
+# json.loads(bytes), which landed in pcc 014409802.
+pcc_min_rev=${PPSQL_PCC_MIN_REV:-014409802}
+if ! git -C "$pcc" merge-base --is-ancestor "$pcc_min_rev" HEAD 2>/dev/null; then
+    echo "ERROR: $pcc does not contain pcc $pcc_min_rev (stdlib hmac/pbkdf2/json-bytes fixes)." >&2
+    echo "       Update that checkout or set PCC_CHECKOUT to one at or after it." >&2
+    exit 2
+fi
 pcc_rev=$(git -C "$pcc" rev-parse HEAD)
 pcc_changes=$(git -C "$pcc" status --porcelain | wc -l | tr -d ' ')
 key=$(
@@ -211,22 +220,17 @@ if [ -n "$soak" ]; then
         local rc=0
         wait "$pid" || rc=$?
         cat "$log"
-        python3 - "$rss" "$label" <<'EOF'
-import sys
-rows = [line.split("\t") for line in open(sys.argv[1]) if line.strip()]
-kib = [int(r[1]) for r in rows]
-if kib:
-    quarter = max(1, len(kib) // 4)
-    early = max(kib[:quarter])
-    late = max(kib[-quarter:])
-    print(">> %s RSS samples=%d first=%.1fMiB early-peak=%.1fMiB late-peak=%.1fMiB max=%.1fMiB"
-          % (sys.argv[2], len(kib), kib[0] / 1024, early / 1024, late / 1024, max(kib) / 1024))
-EOF
+        python3 scripts/rss_bound.py "$rss" "$label" || rc=1
         return $rc
     }
-    run_soak cpython .venv/bin/python scripts/soak_async.py
-    run_soak native "$binary"
-    echo ">> PASS: soak completed on CPython and native"
+    soak_rc=0
+    run_soak cpython .venv/bin/python scripts/soak_async.py || soak_rc=1
+    run_soak native "$binary" || soak_rc=1
+    if [ $soak_rc -ne 0 ]; then
+        echo ">> FAIL: soak (see the FAIL lines above)"
+        exit 1
+    fi
+    echo ">> PASS: soak streamed and stayed within the RSS bound on CPython and native"
     exit 0
 fi
 
