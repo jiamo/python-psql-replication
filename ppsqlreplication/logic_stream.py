@@ -1,25 +1,16 @@
 # -*- coding: utf-8 -*-
 
-import re
 import time
-import json
 
 import psycopg2
 import logging
 import psycopg2.extras
 from .packet import EventWrapper
-from .row_event import (
-    UpdateRowEvent, WriteRowEvent, DeleteRowEvent)
-from . import util
+from . import wal2json
+from .wal2json import WalJsonError  # noqa: F401  (public name kept here)
 
 
 logger = logging.getLogger()
-
-
-class WalJsonError(Exception):
-    def __init__(self, err_json):
-        super().__init__()
-        self.err_json = err_json
 
 
 class LogicStreamReader(object):
@@ -56,13 +47,7 @@ class LogicStreamReader(object):
         self.ignored_schemas = ignored_schemas
         self.allowed_events = self.allowed_event_list(
             only_events, ignored_events)
-        only_schema_tables = []
-        # AWS POSTGRES don't support the add-table
-        if only_schemas and only_tables:
-            for schema in only_schemas:
-                for table in only_tables:
-                    only_schema_tables.append("{}.{}".format(schema, table))
-        self.add_table_str = ",".join(only_schema_tables)
+        self.add_table_str = wal2json.add_tables_option(only_schemas, only_tables)
         self.use_add_table_option = use_add_table_option
 
     def close(self):
@@ -157,25 +142,7 @@ class LogicStreamReader(object):
 
             if pkt.data_start > self.flush_lsn:
                 self.flush_lsn = pkt.data_start
-            try:
-                payload_json = json.loads(pkt.payload)
-                self.next_lsn = util.str_lsn_to_int(payload_json["nextlsn"])
-                changes = payload_json["change"]
-            except json.decoder.JSONDecodeError:
-                # wal2json emits a keepalive frame that is not JSON;
-                # extract nextlsn from the raw payload. High parts of an
-                # LSN vary from 1 to 8 hex digits, so never slice by a
-                # fixed width.
-                payload = pkt.payload
-                if isinstance(payload, bytes):
-                    payload = payload.decode("utf-8", "replace")
-                match = re.search(
-                    r'"nextlsn"\s*:\s*"([0-9A-Fa-f]+/[0-9A-Fa-f]+)"',
-                    payload)
-                if match is None:
-                    raise WalJsonError(payload)
-                self.next_lsn = util.str_lsn_to_int(match.group(1))
-                changes = []
+            self.next_lsn, changes = wal2json.decode_payload(pkt.payload)
             if changes:
                 wraper = EventWrapper(
                     changes,
@@ -195,19 +162,7 @@ class LogicStreamReader(object):
 
 
     def allowed_event_list(self, only_events, ignored_events):
-        if only_events is not None:
-            events = set(only_events)
-        else:
-            events = {
-                UpdateRowEvent,
-                WriteRowEvent,
-                DeleteRowEvent,
-            }
-        if ignored_events is not None:
-            for e in ignored_events:
-                events.remove(e)
-
-        return frozenset(events)
+        return wal2json.allowed_event_list(only_events, ignored_events)
 
     def __iter__(self):
         return iter(self.fetchone, None)
