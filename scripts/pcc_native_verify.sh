@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+# Compile a verification program with pcc (strict no-libpython, self backend)
+# and run the native executable against Docker PostgreSQL next to the
+# CPython reference run of the same unchanged file.
+#
+# Usage:
+#   scripts/pcc_native_verify.sh [--auth trust|scram] [--sslmode disable|require]
+#   scripts/pcc_native_verify.sh --soak [SECONDS]
+#   scripts/pcc_native_verify.sh --compile-only
+#
+# Default: --auth trust --sslmode disable with scripts/live_verify_async.py.
+# --soak runs scripts/soak_async.py for SECONDS (default 300) on each runtime
+# and samples the process RSS. --compile-only stops after the native build.
+#
+# Host guard (macOS): a full vnode table (`vnode: table is full`, ENFILE)
+# stops launchd from paging in mapped files and panics the host. The script
+# refuses to start below PPSQL_VNODE_MIN_FREE_PCT (default 25) percent of
+# kern.maxvnodes free, interrupts the compile below half that share, and never
+# retries after ENFILE.
+#
+# Environment:
+#   PCC_CHECKOUT      pcc checkout or linked worktree to compile with (default ~/my/pcc)
+#   PPSQL_NATIVE_DIR  build/output directory (default build/pcc-native)
+#   PPSQL_VNODE_MIN_FREE_PCT  minimum free vnode share to start (default 25)
+#   PPSQL_VNODE_STOP_FREE_PCT free share that interrupts the compile (default half the minimum)
+set -euo pipefail
+
+auth=trust
+sslmode=disable
+soak=""
+compile_only=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --auth) auth="$2"; shift 2 ;;
+        --sslmode) sslmode="$2"; shift 2 ;;
+        --soak)
+            soak=300
+            if [ $# -gt 1 ] && [[ "$2" =~ ^[0-9]+$ ]]; then soak="$2"; shift; fi
+            shift ;;
+        --compile-only) compile_only=1; shift ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+case "$auth" in trust|scram) ;; *) echo "--auth must be trust or scram" >&2; exit 2 ;; esac
+case "$sslmode" in disable|require) ;; *) echo "--sslmode must be disable or require" >&2; exit 2 ;; esac
+
+cd "$(dirname "$0")/.."
+repo=$(pwd)
+pcc=${PCC_CHECKOUT:-$HOME/my/pcc}
+out_root=${PPSQL_NATIVE_DIR:-$repo/build/pcc-native}
+program=scripts/live_verify_async.py
+if [ -n "$soak" ]; then program=scripts/soak_async.py; fi
+name=$(basename "$program" .py)
+
+# --------------------------------------------------------- host vnode guard
+# Headroom is what the kernel can still hand out: never-allocated slots
+# (maxvnodes - num_vnodes) plus allocated vnodes on the free list.
+vnode_free_pct() {
+    if [ "$(uname)" != Darwin ]; then echo 100; return; fi
+    local num free max
+    num=$(sysctl -n kern.num_vnodes)
+    free=$(sysctl -n kern.free_vnodes)
+    max=$(sysctl -n kern.maxvnodes)
+    echo $(( (max - num + free) * 100 / max ))
+}
+min_free_pct=${PPSQL_VNODE_MIN_FREE_PCT:-25}
+stop_free_pct=${PPSQL_VNODE_STOP_FREE_PCT:-$(( min_free_pct / 2 ))}
+require_vnode_headroom() {  # stage
+    local pct
+    pct=$(vnode_free_pct)
+    if [ "$pct" -lt "$min_free_pct" ]; then
+        echo "STOP: only ${pct}% of kern.maxvnodes is free before $1; refusing heavy work." >&2
+        echo "      Report the largest holder to the maintainer; do not retry." >&2
+        exit 3
+    fi
+    echo ">> vnode headroom before $1: ${pct}% free"
+}
+require_vnode_headroom start
+
+# ---------------------------------------------------------------- identity
+pcc_rev=$(git -C "$pcc" rev-parse HEAD)
+pcc_changes=$(git -C "$pcc" status --porcelain | wc -l | tr -d ' ')
+key=$(
+    {
+        echo "$pcc_rev"
+        git -C "$pcc" diff HEAD
+        git -C "$pcc" ls-files -z --others --exclude-standard \
+            | (cd "$pcc" && xargs -0 cat 2>/dev/null) || true
+        cat ppsqlreplication/*.py "$program"
+    } | shasum -a 256 | cut -c1-16
+)
+out="$out_root/$key"
+binary="$out/$name"
+mkdir -p "$out"
+echo ">> pcc checkout: $pcc"
+echo ">> pcc revision: $pcc_rev (changed paths: $pcc_changes)"
+echo ">> input key: $key"
+
+# ----------------------------------------------------------------- compile
+if [ -x "$binary" ]; then
+    echo ">> reusing $binary"
+else
+    echo ">> compiling $program with pcc (self backend, --python-libpython off)"
+    require_vnode_headroom compile
+    # The watchdog refuses to overwrite earlier records; keep only this attempt's.
+    rm -f "$binary.tmp" "$out"/compile.*
+    (
+        cd "$pcc"
+        exec uv run python scripts/run_process_tree_sample.py --performance-lock \
+            --timeout 1800 --interval 1 --auto-tree-rss-ceiling-bytes 8589934592 \
+            --cwd "$pcc" --result "$out/compile.result.json" --samples "$out/compile.samples.tsv" \
+            --stdout "$out/compile.stdout" --stderr "$out/compile.stderr" \
+            -- env PCC_PACKAGE_SITE="$repo" uv run pcc "$repo/$program" -o "$binary.tmp"
+    ) > "$out/compile.driver.log" 2>&1 &
+    compile_pid=$!
+    low_vnodes=""
+    while kill -0 "$compile_pid" 2>/dev/null; do
+        pct=$(vnode_free_pct)
+        if [ "$pct" -lt "$stop_free_pct" ]; then
+            low_vnodes=$pct
+            echo "STOP: kern.free_vnodes fell to ${pct}% during the compile; interrupting the watchdog." >&2
+            # SIGINT makes the watchdog terminate its own process tree; repeat it
+            # in case the watchdog had not installed its handler yet. Never
+            # SIGTERM the watchdog: that would orphan the compile's process group.
+            for _ in $(seq 60); do
+                kill -0 "$compile_pid" 2>/dev/null || break
+                pkill -INT -f "run_process_tree_sample.py.*$out/compile.result.json" || true
+                sleep 1
+            done
+            if kill -0 "$compile_pid" 2>/dev/null; then
+                echo "ERROR: the compile watchdog (pid $compile_pid) is still running; stop it by hand." >&2
+            fi
+            break
+        fi
+        sleep 2
+    done
+    wait "$compile_pid" || true
+    if [ -n "$low_vnodes" ]; then exit 3; fi
+    if grep -q -E 'ENFILE|Too many open files in system' "$out/compile.stderr" 2>/dev/null; then
+        echo "STOP: the compile hit ENFILE (host vnode table full). Do not retry;" >&2
+        echo "      report the largest vnode holder to the maintainer." >&2
+        exit 3
+    fi
+    if [ ! -x "$binary.tmp" ]; then
+        echo "ERROR: pcc did not produce $binary.tmp" >&2
+        if [ -f "$out/compile.stderr" ]; then
+            grep -v -E 'changed=(True|False) seconds=' "$out/compile.stderr" | tail -40 >&2 || true
+        else
+            # The watchdog stopped before launching pcc (for example, another
+            # session holds the performance lock); its reason is in the driver log.
+            tail -5 "$out/compile.driver.log" >&2 || true
+        fi
+        exit 1
+    fi
+    mv "$binary.tmp" "$binary"
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(">> compiled in %.0fs, peak tree RSS %.2f GiB" % (d["elapsed_s"], d["peak_tree_rss_bytes"] / 2**30))' \
+        "$out/compile.result.json"
+fi
+
+# ------------------------------------------------------ dynamic dependencies
+if [ "$(uname)" = Darwin ]; then
+    deps=$(otool -L "$binary" | tail -n +2 | awk '{print $1}')
+    extra=$(echo "$deps" | grep -v -x '/usr/lib/libSystem.B.dylib' || true)
+else
+    deps=$(ldd "$binary" | awk '{print $1}')
+    extra=$(echo "$deps" | grep -v -E '^(linux-vdso|linux-gate)|^/?.*(ld-linux[^/]*|libc|libm|libpthread|libdl|librt)\.so' || true)
+fi
+echo ">> dynamic dependencies: $(echo $deps)"
+if [ -n "$extra" ]; then
+    echo "ERROR: unexpected dynamic dependencies: $extra" >&2
+    exit 1
+fi
+if [ -n "$compile_only" ]; then
+    echo ">> compile-only: $binary"
+    exit 0
+fi
+
+# ------------------------------------------------------------------ database
+require_vnode_headroom database
+# shellcheck source=scripts/verify_db.sh
+. scripts/verify_db.sh
+trap verify_db_cleanup EXIT
+verify_db_ensure_image
+echo ">> starting verification container (auth=$auth)"
+verify_db_start "$auth"
+if [ "$sslmode" != disable ]; then
+    echo ">> enabling TLS on the server"
+    verify_db_enable_ssl
+fi
+
+expect_auth=trust
+if [ "$auth" = scram ]; then expect_auth=scram-sha-256; fi
+expect_tls=0
+if [ "$sslmode" != disable ]; then expect_tls=1; fi
+run_env=(PPSQL_VERIFY_SSLMODE="$sslmode" PPSQL_VERIFY_EXPECT_AUTH="$expect_auth"
+         PPSQL_VERIFY_EXPECT_TLS="$expect_tls")
+
+# ----------------------------------------------------------------------- soak
+if [ -n "$soak" ]; then
+    run_soak() {  # label command...
+        local label="$1"; shift
+        local log="$out/soak.$label.out" rss="$out/soak.$label.rss.tsv"
+        echo ">> soak ($label, ${soak}s)"
+        env "${run_env[@]}" PPSQL_SOAK_SECONDS="$soak" "$@" > "$log" 2>&1 &
+        local pid=$!
+        : > "$rss"
+        while kill -0 "$pid" 2>/dev/null; do
+            ps -o rss= -p "$pid" 2>/dev/null | awk -v t="$SECONDS" '{print t "\t" $1}' >> "$rss" || true
+            sleep 5
+        done
+        local rc=0
+        wait "$pid" || rc=$?
+        cat "$log"
+        python3 - "$rss" "$label" <<'EOF'
+import sys
+rows = [line.split("\t") for line in open(sys.argv[1]) if line.strip()]
+kib = [int(r[1]) for r in rows]
+if kib:
+    quarter = max(1, len(kib) // 4)
+    early = max(kib[:quarter])
+    late = max(kib[-quarter:])
+    print(">> %s RSS samples=%d first=%.1fMiB early-peak=%.1fMiB late-peak=%.1fMiB max=%.1fMiB"
+          % (sys.argv[2], len(kib), kib[0] / 1024, early / 1024, late / 1024, max(kib) / 1024))
+EOF
+        return $rc
+    }
+    run_soak cpython .venv/bin/python scripts/soak_async.py
+    run_soak native "$binary"
+    echo ">> PASS: soak completed on CPython and native"
+    exit 0
+fi
+
+# --------------------------------------------------------------- verification
+normalize() {
+    sed -E 's/(flush_lsn|confirmed_flush_lsn)=[0-9A-F]+/\1=<lsn>/g' "$1"
+}
+echo ">> CPython reference run"
+env "${run_env[@]}" .venv/bin/python "$program" | tee "$out/cpython.out"
+echo ">> native run: $binary"
+env "${run_env[@]}" "$binary" | tee "$out/native.out"
+if diff <(normalize "$out/cpython.out") <(normalize "$out/native.out"); then
+    echo ">> PASS: native output matches CPython (LSN values normalized)"
+else
+    echo "ERROR: native output differs from CPython" >&2
+    exit 1
+fi

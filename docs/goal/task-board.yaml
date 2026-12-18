@@ -2,8 +2,8 @@
 # Mutate via narrow structured edits, then validate + resume.
 version: 2
 source_protocol: docs/goal/goal-prompt.md
-active_milestone: M4
-milestone_order: ["M0", "M1", "M2", "M3", "M4"]
+active_milestone: M5
+milestone_order: ["M0", "M1", "M2", "M3", "M4", "M5"]
 tasks:
   - id: GOAL-P0-TASK-BOARD-CONTROL-PLANE
     priority: P0
@@ -197,3 +197,162 @@ tasks:
       - "No verification container is left running after the wrapper finishes."
     required_gates:
       - "bash scripts/live_verify.sh && ! docker ps --filter name=ppsql-repl-verify --format '{{.Names}}' | grep -q ppsql-repl-verify"
+
+  - id: PROTO-P1-SANS-IO-CORE
+    priority: P1
+    status: DONE_STRONG
+    track: protocol/core
+    title: "Pure sans-I/O PostgreSQL wire and logical-replication protocol core shared by CPython and pcc"
+    latest_evidence: docs/goal/evidence/2026-12-18-sans-io-core.md
+    latest_update: "2026-12-18 DONE_STRONG: ppsqlreplication/pgwire.py encoders, incremental decoder, replication payloads, SCRAM/MD5/cleartext and startup/query/stream state machines; package __init__ made lazy so pgwire imports no psycopg2; 32 byte-fixture tests incl. RFC 7677 vector and independent SCRAM server; gates green (32 passed, full suite 82 passed)."
+    open_boundary: ""
+    milestone: M5
+    depends_on: []
+    rank: 100
+    exit_criteria:
+      - "ppsqlreplication/pgwire.py encodes startup, SSLRequest, simple query, password, SASL, CopyData, CopyDone and Terminate frames and incrementally decodes backend messages, including split and coalesced frames, without performing I/O."
+      - "XLogData and primary keepalive payloads parse into typed records; standby status updates encode write/flush/apply LSNs, the 2000-01-01 microsecond clock and the reply flag."
+      - "The SCRAM-SHA-256 client reproduces the RFC 7677 exchange and rejects a wrong server signature; MD5 and cleartext password responses match PostgreSQL's formulas."
+      - "The module imports no psycopg2, socket, asyncio or ssl."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_pgwire.py"
+      - ".venv/bin/python -m pytest -q tests/"
+
+  - id: PROTO-P1-ASYNCIO-READER
+    priority: P1
+    status: DONE_STRONG
+    track: protocol/transport
+    title: "AsyncLogicStreamReader: asyncio-streams logical replication client over the sans-I/O core"
+    latest_evidence: docs/goal/evidence/2026-12-18-asyncio-reader.md
+    latest_update: "2026-12-18 DONE_STRONG: ppsqlreplication/aio.py (PgConnection + AsyncLogicStreamReader) over pgwire; wal2json helpers shared via ppsqlreplication/wal2json.py; readability waits, keepalive replies, interval/empty-txn feedback, backoff reconnect from flush LSN; 35 tests against a scripted loopback fake backend (5 repeat runs green); full suite 117 passed."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["PROTO-P1-SANS-IO-CORE"]
+    rank: 110
+    exit_criteria:
+      - "ppsqlreplication/aio.py connects with asyncio.open_connection, authenticates (trust, cleartext, MD5, SCRAM-SHA-256), runs simple queries and starts wal2json replication with the same filters as LogicStreamReader."
+      - "await fetchone() and async iteration yield EventWrapper event lists; idle waits block on socket readability instead of sleep polling; keepalives that request a reply are answered and flush feedback is sent on a time interval."
+      - "Importing ppsqlreplication.aio does not import psycopg2; the existing LogicStreamReader import path keeps working."
+      - "Offline tests drive the reader against a scripted fake backend, including split frames, keepalive replies, feedback LSNs, filters and server errors."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_aio.py"
+      - ".venv/bin/python -m pytest -q tests/"
+
+  - id: PROTO-P2-CPYTHON-TLS
+    priority: P2
+    status: DONE_STRONG
+    track: protocol/transport
+    title: "sslmode disable/prefer/require for the asyncio reader on CPython (SSLRequest + start_tls)"
+    latest_evidence: docs/goal/evidence/2026-12-18-cpython-tls.md
+    latest_update: "2026-12-18 DONE_STRONG: libpq-style sslmode (disable/prefer/require/verify-ca/verify-full) via SSLRequest + StreamWriter.start_tls, clear NotImplementedError without start_tls, post-S injected bytes refused; offline TLS tests with a throwaway self-signed cert all ran (none skipped); tests/test_aio.py 35 passed."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["PROTO-P1-ASYNCIO-READER"]
+    rank: 115
+    exit_criteria:
+      - "sslmode=disable never sends SSLRequest; prefer upgrades when the server answers S and continues in plaintext on N; require fails on N."
+      - "The upgrade uses StreamWriter.start_tls and reports a clear error on Python versions without it."
+      - "Offline tests cover the S/N negotiation and the require failure."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_aio.py"
+
+  - id: LIVE-P1-ASYNC-DOCKER-VERIFY
+    priority: P1
+    status: DONE_STRONG
+    track: verification/live
+    title: "Verify the psycopg2-free asyncio reader end-to-end on CPython against Docker PostgreSQL with SCRAM and TLS"
+    latest_evidence: docs/goal/evidence/2026-12-18-live-async-docker-verify.md
+    latest_update: "2026-12-18 DONE_STRONG: scripts/live_verify_async.py (no psycopg2) provisions, streams and asserts insert/update/delete, checks auth and TLS of both sessions and confirmed_flush_lsn; live_verify.sh runs psycopg2 + asyncio plaintext SCRAM + asyncio TLS SCRAM via shared scripts/verify_db.sh; gate green 3 runs, no container left."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["PROTO-P2-CPYTHON-TLS"]
+    rank: 120
+    exit_criteria:
+      - "scripts/live_verify_async.py uses only ppsqlreplication's own client (no psycopg2) to provision the slot and table, feed insert/update/delete, stream and assert the same events as scripts/live_verify.py, and clean up."
+      - "The live run authenticates with SCRAM-SHA-256 and runs once in plaintext and once over TLS (sslmode=require)."
+      - "scripts/live_verify.sh runs the psycopg2 and asyncio verifications and leaves no container behind."
+    required_gates:
+      - "bash scripts/live_verify.sh && ! docker ps --filter name=ppsql-repl-verify --format '{{.Names}}' | grep -q ppsql-repl-verify"
+
+  - id: OPS-P0-HOST-VNODE-GUARD
+    priority: P0
+    status: DONE_STRONG
+    track: operations/verification
+    title: "Refuse or stop native pcc verification when the host vnode table runs low"
+    latest_evidence: docs/goal/evidence/2026-12-18-host-vnode-guard.md
+    latest_update: "2026-12-18 DONE_STRONG: headroom = maxvnodes - (num_vnodes - free_vnodes); refusal, interrupt and ENFILE paths covered by offline tests with a fake pcc checkout (3 passed x3, full suite 120 passed); real interrupt run: watchdog INTERRUPTED in 0.8s, no leftovers, lock released; pcc AGENTS.md rule written (uncommitted)."
+    open_boundary: ""
+    milestone: M5
+    depends_on: []
+    rank: 125
+    exit_criteria:
+      - "scripts/pcc_native_verify.sh refuses to start when vnode headroom (maxvnodes minus vnodes in use) is below the configured share of kern.maxvnodes, interrupts the compile through the watchdog when it falls below the stop share, and stops without retry after ENFILE."
+      - "All three paths are exercised offline without loading the host."
+    required_gates:
+      - "PPSQL_VNODE_MIN_FREE_PCT=101 bash scripts/pcc_native_verify.sh --compile-only; test $? -eq 3"
+      - ".venv/bin/python -m pytest -q tests/test_pcc_native_verify_guard.py"
+
+  - id: PCC-P1-NATIVE-STREAM-VERIFY
+    priority: P1
+    status: DONE_WEAK
+    track: verification/pcc
+    title: "Compile the same asyncio verification with pcc (strict no-libpython) and stream real changes natively"
+    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
+    latest_update: "2026-12-18 DONE_WEAK: native executable (strict no-libpython, libSystem only, 144s/2.82GiB) streamed the same insert/update/delete events as CPython against Docker PG 15 + wal2json; confirmed_flush_lsn matched. Passes only with PCC_CHECKOUT=the uncommitted pcc worktree pgwire/stdlib-gaps."
+    open_boundary: "The default gate (PCC_CHECKOUT=~/my/pcc) fails until the pcc hmac/hashlib/json fixes land upstream (owner pcc; uncommitted, no issue yet). pcc json.loads trusts its str annotation without a guard (unsound, owner pcc)."
+    milestone: M5
+    depends_on: ["LIVE-P1-ASYNC-DOCKER-VERIFY"]
+    rank: 130
+    exit_criteria:
+      - "pcc compiles the unchanged verification program with --python-libpython off into a native executable whose only dynamic dependency is the system C library."
+      - "The native executable streams the same insert/update/delete events as the CPython run against the same Docker PostgreSQL; any pcc gap is recorded with its exact diagnostic and owner instead of being worked around in this repository."
+    required_gates:
+      - "bash scripts/pcc_native_verify.sh"
+
+  - id: PCC-P2-NATIVE-SCRAM
+    priority: P2
+    status: DONE_WEAK
+    track: verification/pcc
+    title: "Native SCRAM-SHA-256 authentication under pcc"
+    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
+    latest_update: "2026-12-18 DONE_WEAK: native SCRAM-SHA-256 (client proof and server signature) authenticated and streamed identically to CPython, using the patched pcc hashlib.pbkdf2_hmac and hmac."
+    open_boundary: "Passes only with the uncommitted pcc worktree; owner pcc must land pbkdf2_hmac and the digestmod-correct hmac."
+    milestone: M5
+    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
+    rank: 140
+    exit_criteria:
+      - "The native executable authenticates with SCRAM-SHA-256 against the Docker PostgreSQL using the unchanged protocol core."
+    required_gates:
+      - "bash scripts/pcc_native_verify.sh --auth scram"
+
+  - id: PCC-P2-NATIVE-TLS
+    priority: P2
+    status: BLOCKED
+    track: verification/pcc
+    title: "Native TLS for the replication stream under pcc"
+    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
+    latest_update: "2026-12-18 BLOCKED: CPython TLS run passed; native run stops with NotImplementedError: TLS needs asyncio StreamWriter.start_tls. pcc asyncio has no start_tls and pcc ssl is a context shell; pcc-gateway TLS cannot upgrade an existing plaintext socket."
+    open_boundary: "Owner pcc (asyncio start_tls over a TLS provider) or pcc-gateway (TLS upgrade on an existing fd). Unblocked when the native run of --sslmode require passes."
+    milestone: M5
+    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
+    rank: 150
+    exit_criteria:
+      - "The native executable streams changes over TLS (sslmode=require) against the Docker PostgreSQL."
+    required_gates:
+      - "bash scripts/pcc_native_verify.sh --sslmode require"
+
+  - id: VERIFY-P2-NATIVE-SOAK
+    priority: P2
+    status: TODO_NEEDS_DESIGN
+    track: verification/soak
+    title: "Sustained native streaming soak: bounded memory and continuous feedback under pcc"
+    latest_evidence: ""
+    latest_update: "2026-12-18 TODO_NEEDS_DESIGN: added with route C."
+    open_boundary: "Not started; duration and RSS bound to be fixed from the first native run."
+    milestone: M5
+    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
+    rank: 160
+    exit_criteria:
+      - "A native run streams a continuous write load for the recorded duration with every change delivered once, slot confirmed_flush_lsn advancing, and RSS within the recorded bound; the same run on CPython is the reference."
+    required_gates:
+      - "bash scripts/pcc_native_verify.sh --soak"
