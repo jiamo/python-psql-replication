@@ -331,9 +331,9 @@ tasks:
     status: DONE_WEAK
     track: verification/pcc
     title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling on all four platforms"
-    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-async-loop.md
-    latest_update: "2026-12-19 DONE_WEAK: published on pcc origin/main as 88a879d96 (kqueue/epoll readiness, nonblocking connect and writes, drain() flow control), dfd093f23 (owned temporaries passed to c_ptr externs, which leaked every Task's coroutine and result) and 9a22ec5c9 (generator for-loop iterators). On 9a22ec5c9 the pcc native asyncio and regression tests passed (32), and trust and SCRAM passed with output identical to CPython, on macOS arm64."
-    open_boundary: "Only the macOS arm64 kqueue path ran. The Linux x86_64 epoll path compiles but has not run natively on Linux. Linux arm64 and Windows have no live waitset and keep the 1 ms scan (owner pcc runtime)."
+    latest_evidence: docs/goal/evidence/2026-12-19-four-target-asyncio.md
+    latest_update: "2026-12-19 UTC. The local readiness implementation passed 16 executable comparisons across four targets. On pcc 11f92ecd1 the three native asyncio test modules passed 29 tests and both trust and SCRAM replication matched CPython on macOS arm64."
+    open_boundary: "The Windows PE executed with Wine and made 12 WSAPoll calls in the idle case. Repeat the readiness checks on a Windows x64 kernel."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 135
