@@ -314,8 +314,8 @@ tasks:
     status: DONE_STRONG
     track: verification/pcc
     title: "Build the verified TLS provider and OpenSSL from source with pcc"
-    latest_evidence: docs/goal/evidence/2026-12-19-pcc-source-tls.md
-    latest_update: "2026-12-19 UTC. Local pcc 11f92ecd1 compiled OpenSSL 3.4.1 and the provider from gateway 9d1a5abfe without external cc or Homebrew OpenSSL. SCRAM verify-full passed on both sessions with CPython parity on macOS arm64. Untrusted CA and mismatched DNS SAN were rejected."
+    latest_evidence: docs/goal/evidence/2026-12-19-async-ownership-tls.md
+    latest_update: "2026-12-19 UTC. Local PCC 21bd27370 rebuilt OpenSSL 3.4.1 and the gateway 9d1a5abfe provider without external cc or Homebrew OpenSSL. SCRAM verify-full matched CPython on macOS arm64. Both clients rejected an unrelated CA and a mismatched DNS SAN."
     open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P2-NATIVE-TLS"]
@@ -331,8 +331,8 @@ tasks:
     status: DONE_WEAK
     track: verification/pcc
     title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling on all four platforms"
-    latest_evidence: docs/goal/evidence/2026-12-19-four-target-asyncio.md
-    latest_update: "2026-12-19 UTC. The local readiness implementation passed 16 executable comparisons across four targets. On pcc 11f92ecd1 the three native asyncio test modules passed 29 tests and both trust and SCRAM replication matched CPython on macOS arm64."
+    latest_evidence: docs/goal/evidence/2026-12-19-async-ownership-tls.md
+    latest_update: "2026-12-19 UTC. On macOS arm64 local PCC 21bd27370 passed 29 native asyncio tests and all 24 suspension-root cases. Trust, SCRAM and verified TLS replication matched CPython. The earlier 16 readiness comparisons include a Windows PE on Wine."
     open_boundary: "The Windows PE executed with Wine and made 12 WSAPoll calls in the idle case. Repeat the readiness checks on a Windows x64 kernel."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
