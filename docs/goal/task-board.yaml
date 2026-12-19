@@ -309,11 +309,28 @@ tasks:
     required_gates:
       - "bash scripts/pcc_native_verify.sh"
 
+  - id: PCC-P1-SOURCE-TLS
+    priority: P1
+    status: DONE_STRONG
+    track: verification/pcc
+    title: "Build the verified TLS provider and OpenSSL from source with pcc"
+    latest_evidence: docs/goal/evidence/2026-12-19-pcc-source-tls.md
+    latest_update: "2026-12-19 UTC. Local pcc 11f92ecd1 compiled OpenSSL 3.4.1 and the provider from gateway 9d1a5abfe without external cc or Homebrew OpenSSL. SCRAM verify-full passed on both sessions with CPython parity on macOS arm64. Untrusted CA and mismatched DNS SAN were rejected."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["PCC-P2-NATIVE-TLS"]
+    rank: 133
+    exit_criteria:
+      - "pcc compiles and links the gateway provider with the repository OpenSSL without external cc or Homebrew OpenSSL."
+      - "Both database sessions use verified TLS and SCRAM. Native replication output matches CPython."
+    required_gates:
+      - "bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full"
+
   - id: PCC-P1-NATIVE-ASYNC-LOOP
     priority: P1
     status: DONE_WEAK
     track: verification/pcc
-    title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling (fixed in pcc)"
+    title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling on all four platforms"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-async-loop.md
     latest_update: "2026-12-19 DONE_WEAK: published on pcc origin/main as 88a879d96 (kqueue/epoll readiness, nonblocking connect and writes, drain() flow control), dfd093f23 (owned temporaries passed to c_ptr externs, which leaked every Task's coroutine and result) and 9a22ec5c9 (generator for-loop iterators). On 9a22ec5c9 the pcc native asyncio and regression tests passed (32), and trust and SCRAM passed with output identical to CPython, on macOS arm64."
     open_boundary: "Only the macOS arm64 kqueue path ran. The Linux x86_64 epoll path compiles but has not run natively on Linux. Linux arm64 and Windows have no live waitset and keep the 1 ms scan (owner pcc runtime)."
@@ -321,7 +338,7 @@ tasks:
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 135
     exit_criteria:
-      - "pcc's asyncio loop waits on kqueue/epoll readiness: open_connection connects without blocking, StreamWriter.write never parks the thread, drain() applies flow control and an idle wait does not wake every millisecond; each is a pcc native test compared with CPython."
+      - "pcc's asyncio loop waits on native readiness on macOS arm64, Linux x86_64, Linux arm64 and Windows x86_64: open_connection connects without blocking, StreamWriter.write never parks the thread, drain() applies flow control and an idle wait does not wake every millisecond; each is a pcc native test compared with CPython."
       - "The replication gates (trust and SCRAM) pass natively on that pcc revision."
     required_gates:
       - "pcc: uv run pytest -n 2 -q tests/python/test_native_asyncio_nonblocking_streams.py tests/python/test_native_asyncio_stdlib_no_libpython.py tests/python/test_native_asyncio_taskgroup.py"

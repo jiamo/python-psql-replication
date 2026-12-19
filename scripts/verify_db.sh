@@ -93,6 +93,10 @@ verify_db_make_certs() (
     set -eu
     umask 077
     cd "$1"
+    if [ "$(uname -s)" = Darwin ]; then
+        # Only the temporary server test fixture uses the system certificate tool.
+        PATH=/usr/bin:/bin
+    fi
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Replication Test CA" \
         -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" -addext "subjectKeyIdentifier=hash" \
         -keyout ca.key -out ca.crt 2>ca.log

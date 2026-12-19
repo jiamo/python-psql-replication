@@ -23,7 +23,7 @@
 #                     it must contain pcc 014409802
 #   PCC_GATEWAY_CHECKOUT  trusted pcc-gateway source for the verify-full test
 #                        provider (default: sibling of PCC_CHECKOUT)
-#   PCC_OPENSSL_PREFIX   optional OpenSSL 3 prefix for the provider build
+#   PCC_OPENSSL_PREFIX   optional system provider prefix on other hosts
 #   PCC_TLS_PROVIDER_LIBRARY / PCC_TLS_PROVIDER_SHA256  use a pinned prebuilt pair
 #   PPSQL_NATIVE_DIR  build/output directory (default build/pcc-native)
 #   PPSQL_VNODE_MIN_FREE_PCT  minimum free vnode share to start (default 25)
@@ -204,13 +204,37 @@ if [ "$sslmode" = verify-full ]; then
     else
         gateway=${PCC_GATEWAY_CHECKOUT:-$(dirname "$pcc")/pcc-gateway}
         echo ">> TLS provider source: $gateway ($(git -C "$gateway" rev-parse HEAD))"
-        provider_dir=$(mktemp -d)
-        trap 'verify_db_cleanup; rm -rf "$provider_dir"' EXIT
-        suffix=so
-        if [ "$(uname)" = Darwin ]; then suffix=dylib; fi
-        make -C "$gateway/pcc_gateway/native" OUT_DIR="$provider_dir" \
-            OPENSSL_PREFIX="${PCC_OPENSSL_PREFIX:-}"
-        PCC_TLS_PROVIDER_LIBRARY="$provider_dir/libpcc_tls_openssl.$suffix"
+        if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+            require_vnode_headroom provider
+            provider_dir=$(mktemp -d "$out/owned-provider.XXXXXX")
+            echo ">> building the verification provider with PCC in $provider_dir"
+            (
+                cd "$pcc"
+                uv run python scripts/run_process_tree_sample.py --performance-lock \
+                    --timeout 1200 --interval 1 --auto-tree-rss-ceiling-bytes 8589934592 \
+                    --cwd "$pcc" --result "$provider_dir/build.json" \
+                    --samples "$provider_dir/samples.tsv" --stdout "$provider_dir/build.out" \
+                    --stderr "$provider_dir/build.err" -- uv run python \
+                    "$gateway/scripts/build_owned_openssl.py" --pcc "$pcc" --out "$provider_dir/build"
+            )
+            PCC_TLS_PROVIDER_LIBRARY="$provider_dir/build/libpcc_tls_openssl.dylib"
+            # otool -L also lists LC_ID_DYLIB, the image's own install name.
+            install_name=$(otool -D "$PCC_TLS_PROVIDER_LIBRARY" | tail -n +2)
+            deps=$(otool -L "$PCC_TLS_PROVIDER_LIBRARY" | tail -n +2 | \
+                awk -v own="$install_name" '$1 != own {print $1}')
+            if [ "$deps" != "/usr/lib/libSystem.B.dylib" ]; then
+                echo "ERROR: unexpected provider dependencies: $deps" >&2
+                exit 1
+            fi
+        else
+            provider_dir=$(mktemp -d)
+            trap 'verify_db_cleanup; rm -rf "$provider_dir"' EXIT
+            suffix=so
+            if [ "$(uname)" = Darwin ]; then suffix=dylib; fi
+            make -C "$gateway/pcc_gateway/native" OUT_DIR="$provider_dir" \
+                OPENSSL_PREFIX="${PCC_OPENSSL_PREFIX:-}"
+            PCC_TLS_PROVIDER_LIBRARY="$provider_dir/libpcc_tls_openssl.$suffix"
+        fi
         PCC_TLS_PROVIDER_SHA256=$(shasum -a 256 "$PCC_TLS_PROVIDER_LIBRARY" | cut -d' ' -f1)
         export PCC_TLS_PROVIDER_LIBRARY PCC_TLS_PROVIDER_SHA256
     fi
@@ -253,7 +277,7 @@ if [ -n "$soak" ]; then
     }
     soak_rc=0
     run_soak cpython .venv/bin/python scripts/soak_async.py || soak_rc=1
-    run_soak native "$binary" || soak_rc=1
+    run_soak native env PATH=/nonexistent "$binary" || soak_rc=1
     if [ $soak_rc -ne 0 ]; then
         echo ">> FAIL: soak (see the FAIL lines above)"
         exit 1
@@ -269,7 +293,7 @@ normalize() {
 echo ">> CPython reference run"
 env "${run_env[@]}" .venv/bin/python "$program" | tee "$out/cpython.out"
 echo ">> native run: $binary"
-env "${run_env[@]}" "$binary" | tee "$out/native.out"
+env "${run_env[@]}" PATH=/nonexistent "$binary" | tee "$out/native.out"
 if diff <(normalize "$out/cpython.out") <(normalize "$out/native.out"); then
     echo ">> PASS: native output matches CPython (LSN values normalized)"
 else
