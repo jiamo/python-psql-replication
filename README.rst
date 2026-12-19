@@ -47,6 +47,27 @@ The same code compiles natively with `pcc <https://github.com/allstoalls/pcc>`_;
 ``scripts/pcc_native_verify.sh`` compiles ``scripts/live_verify_async.py`` and
 compares the native run with CPython against a Docker PostgreSQL.
 
+Verified TLS on native streams
+------------------------------
+
+The native client needs a PCC build with client ``StreamWriter.start_tls``
+and a verified stream provider from ``pcc-gateway``. Use ``sslmode=verify-full``
+with a DNS host name and an absolute PEM ``sslrootcert`` path. Native TLS
+requires both certificate and hostname verification.
+
+To test on macOS arm64, point ``PCC_CHECKOUT`` and ``PCC_GATEWAY_CHECKOUT``
+at the corresponding local checkouts. Select OpenSSL 3 with
+``PCC_OPENSSL_PREFIX`` if needed, then run::
+
+    bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full
+
+The test creates a disposable CA and a DNS certificate for ``localhost``.
+It builds a temporary provider using the gateway Makefile, pins the artifact
+digest and checks TLS on both database sessions. To use a prebuilt provider,
+set ``PCC_TLS_PROVIDER_LIBRARY`` to its absolute path and
+``PCC_TLS_PROVIDER_SHA256`` to the expected lowercase digest from a trusted
+build. The native executable loads the provider dynamically.
+
 Reference
 ---------
 

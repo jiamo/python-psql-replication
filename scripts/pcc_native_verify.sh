@@ -21,6 +21,10 @@
 # Environment:
 #   PCC_CHECKOUT      pcc checkout or linked worktree to compile with (default ~/my/pcc);
 #                     it must contain pcc 014409802
+#   PCC_GATEWAY_CHECKOUT  trusted pcc-gateway source for the verify-full test
+#                        provider (default: sibling of PCC_CHECKOUT)
+#   PCC_OPENSSL_PREFIX   optional OpenSSL 3 prefix for the provider build
+#   PCC_TLS_PROVIDER_LIBRARY / PCC_TLS_PROVIDER_SHA256  use a pinned prebuilt pair
 #   PPSQL_NATIVE_DIR  build/output directory (default build/pcc-native)
 #   PPSQL_VNODE_MIN_FREE_PCT  minimum free vnode share to start (default 25)
 #   PPSQL_VNODE_STOP_FREE_PCT free share that interrupts the compile (default half the minimum)
@@ -189,6 +193,29 @@ require_vnode_headroom database
 # shellcheck source=scripts/verify_db.sh
 . scripts/verify_db.sh
 trap verify_db_cleanup EXIT
+
+# The executable only links the system runtime. For TLS it authenticates and
+# dynamically opens an explicit provider. Never derive a pin for a user-supplied
+# binary. Only the isolated build from trusted sources gets a test-local pin.
+if [ "$sslmode" = verify-full ]; then
+    if [ -n "${PCC_TLS_PROVIDER_LIBRARY:-}${PCC_TLS_PROVIDER_SHA256:-}" ]; then
+        : "${PCC_TLS_PROVIDER_LIBRARY:?set the absolute provider path}"
+        : "${PCC_TLS_PROVIDER_SHA256:?set the expected provider SHA-256}"
+    else
+        gateway=${PCC_GATEWAY_CHECKOUT:-$(dirname "$pcc")/pcc-gateway}
+        echo ">> TLS provider source: $gateway ($(git -C "$gateway" rev-parse HEAD))"
+        provider_dir=$(mktemp -d)
+        trap 'verify_db_cleanup; rm -rf "$provider_dir"' EXIT
+        suffix=so
+        if [ "$(uname)" = Darwin ]; then suffix=dylib; fi
+        make -C "$gateway/pcc_gateway/native" OUT_DIR="$provider_dir" \
+            OPENSSL_PREFIX="${PCC_OPENSSL_PREFIX:-}"
+        PCC_TLS_PROVIDER_LIBRARY="$provider_dir/libpcc_tls_openssl.$suffix"
+        PCC_TLS_PROVIDER_SHA256=$(shasum -a 256 "$PCC_TLS_PROVIDER_LIBRARY" | cut -d' ' -f1)
+        export PCC_TLS_PROVIDER_LIBRARY PCC_TLS_PROVIDER_SHA256
+    fi
+    echo ">> TLS provider SHA-256: $PCC_TLS_PROVIDER_SHA256"
+fi
 verify_db_ensure_image
 echo ">> starting verification container (auth=$auth)"
 verify_db_start "$auth"

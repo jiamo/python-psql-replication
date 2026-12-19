@@ -364,13 +364,12 @@ tasks:
 
   - id: PCC-P2-NATIVE-TLS
     priority: P2
-    dispatch: IMMEDIATE
-    status: IN_PROGRESS
+    status: DONE_STRONG
     track: verification/pcc
     title: "Native TLS for the replication stream under pcc"
-    latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
-    latest_update: "2026-12-18 BLOCKED: CPython TLS run passed; native run stops with NotImplementedError: TLS needs asyncio StreamWriter.start_tls. TLS is owned by pcc-gateway (workspace AGENTS.md: TLS provider interfaces); pcc ssl is only a compatibility shell without an engine."
-    open_boundary: "Owner pcc-gateway: client TLS upgrade on an already connected stream (PostgreSQL SSLRequest then handshake, STARTTLS style). Its provider ABI already accepts an existing fd (new_client_connection(context, fd, server_name)); its client entry point only connects and handshakes in one step. Gateway policy requires verification and a DNS identity, so the native gate is sslmode=verify-full with a DNS name, not sslmode=require."
+    latest_evidence: docs/goal/evidence/2026-12-19-native-verify-full.md
+    latest_update: "2026-12-19 DONE_STRONG: local pcc 2f83577e0 and pcc-gateway 79b4c5f passed verify-full with SCRAM against PostgreSQL 15.20 on macOS arm64. Both sessions used TLS, all three changes and confirmed feedback matched CPython. The shared libraries and commits are unpublished."
+    open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY", "VERIFY-P1-TLS-IDENTITY"]
     rank: 150
