@@ -38,6 +38,7 @@ SETTINGS = {
     "password": os.environ.get("PPSQL_VERIFY_PASSWORD", "password"),
     "dbname": os.environ.get("PPSQL_VERIFY_DBNAME", "postgres"),
     "sslmode": os.environ.get("PPSQL_VERIFY_SSLMODE", "disable"),
+    "sslrootcert": os.environ.get("PPSQL_VERIFY_SSLROOTCERT"),
     "application_name": "ppsql-soak-async",
 }
 

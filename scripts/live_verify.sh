@@ -35,4 +35,9 @@ echo ">> running live verification (asyncio reader, sslmode=require, SCRAM)"
 PPSQL_VERIFY_SSLMODE=require PPSQL_VERIFY_EXPECT_AUTH=scram-sha-256 PPSQL_VERIFY_EXPECT_TLS=1 \
     .venv/bin/python scripts/live_verify_async.py
 
+echo ">> running live verification (asyncio reader, sslmode=verify-full, SCRAM)"
+verify_db_client_env verify-full
+PPSQL_VERIFY_EXPECT_AUTH=scram-sha-256 PPSQL_VERIFY_EXPECT_TLS=1 \
+    .venv/bin/python scripts/live_verify_async.py
+
 echo ">> PASS; removing container (cleanup trap)"

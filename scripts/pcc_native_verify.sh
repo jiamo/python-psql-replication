@@ -4,7 +4,7 @@
 # CPython reference run of the same unchanged file.
 #
 # Usage:
-#   scripts/pcc_native_verify.sh [--auth trust|scram] [--sslmode disable|require]
+#   scripts/pcc_native_verify.sh [--auth trust|scram] [--sslmode disable|require|verify-full]
 #   scripts/pcc_native_verify.sh --soak [SECONDS]
 #   scripts/pcc_native_verify.sh --compile-only
 #
@@ -43,7 +43,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "$auth" in trust|scram) ;; *) echo "--auth must be trust or scram" >&2; exit 2 ;; esac
-case "$sslmode" in disable|require) ;; *) echo "--sslmode must be disable or require" >&2; exit 2 ;; esac
+case "$sslmode" in disable|require|verify-full) ;; *) echo "--sslmode must be disable, require or verify-full" >&2; exit 2 ;; esac
 
 cd "$(dirname "$0")/.."
 repo=$(pwd)
@@ -201,7 +201,8 @@ expect_auth=trust
 if [ "$auth" = scram ]; then expect_auth=scram-sha-256; fi
 expect_tls=0
 if [ "$sslmode" != disable ]; then expect_tls=1; fi
-run_env=(PPSQL_VERIFY_SSLMODE="$sslmode" PPSQL_VERIFY_EXPECT_AUTH="$expect_auth"
+verify_db_client_env "$sslmode"
+run_env=(PPSQL_VERIFY_EXPECT_AUTH="$expect_auth"
          PPSQL_VERIFY_EXPECT_TLS="$expect_tls")
 
 # ----------------------------------------------------------------------- soak

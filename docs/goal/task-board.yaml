@@ -344,21 +344,40 @@ tasks:
     required_gates:
       - "bash scripts/pcc_native_verify.sh --auth scram"
 
+  - id: VERIFY-P1-TLS-IDENTITY
+    priority: P1
+    status: DONE_STRONG
+    track: verification/live
+    title: "Verify a DNS SAN and an isolated CA for PostgreSQL TLS on both verification paths"
+    latest_evidence: docs/goal/evidence/2026-12-19-verify-full.md
+    latest_update: "2026-12-19 DONE_STRONG: four focused tests passed. CPython verified localhost against the test CA, streamed SCRAM over TLS on both sessions and confirmed feedback."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["PROTO-P2-CPYTHON-TLS"]
+    rank: 129
+    exit_criteria:
+      - "Both runners pass the CA and DNS identity. An untrusted CA and a mismatched identity fail verification."
+      - "Both live sessions use TLS with SCRAM and confirm the streamed changes on CPython."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/test_verify_tls.py"
+      - "bash scripts/live_verify.sh"
+
   - id: PCC-P2-NATIVE-TLS
     priority: P2
-    status: BLOCKED
+    dispatch: IMMEDIATE
+    status: IN_PROGRESS
     track: verification/pcc
     title: "Native TLS for the replication stream under pcc"
     latest_evidence: docs/goal/evidence/2026-12-18-pcc-native-stream.md
     latest_update: "2026-12-18 BLOCKED: CPython TLS run passed; native run stops with NotImplementedError: TLS needs asyncio StreamWriter.start_tls. TLS is owned by pcc-gateway (workspace AGENTS.md: TLS provider interfaces); pcc ssl is only a compatibility shell without an engine."
     open_boundary: "Owner pcc-gateway: client TLS upgrade on an already connected stream (PostgreSQL SSLRequest then handshake, STARTTLS style). Its provider ABI already accepts an existing fd (new_client_connection(context, fd, server_name)); its client entry point only connects and handshakes in one step. Gateway policy requires verification and a DNS identity, so the native gate is sslmode=verify-full with a DNS name, not sslmode=require."
     milestone: M5
-    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
+    depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY", "VERIFY-P1-TLS-IDENTITY"]
     rank: 150
     exit_criteria:
-      - "The native executable streams changes over TLS (sslmode=require) against the Docker PostgreSQL."
+      - "The native executable streams changes over TLS (sslmode=verify-full with SCRAM and a trusted DNS identity) against the Docker PostgreSQL."
     required_gates:
-      - "bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full (after pcc-gateway client TLS upgrade lands)"
+      - "bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full"
 
   - id: VERIFY-P2-NATIVE-SOAK
     priority: P2

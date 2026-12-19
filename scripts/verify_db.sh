@@ -5,15 +5,20 @@
 #   verify_db_cleanup                   remove the container (safe to call any time)
 #   verify_db_ensure_image              build the one-time ready image if missing
 #   verify_db_start [scram|trust]       start a fresh container and wait for it
-#   verify_db_enable_ssl                self-signed cert + ssl=on via reload
+#   verify_db_enable_ssl                test CA, DNS SAN certificate + ssl=on via reload
 
 IMAGE_TAG="ppsql-repl-verify:ready"
-CONTAINER="ppsql-repl-verify"
+CONTAINER="ppsql-repl-verify-$$"
+VERIFY_TLS_DIR=""
 HOST_PORT="${PPSQL_VERIFY_PORT:-55432}"
 BASE_IMAGE="quay.io/debezium/postgres:15"
 
 verify_db_cleanup() {
-    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    if [ -n "$VERIFY_TLS_DIR" ]; then
+        rm -rf "$VERIFY_TLS_DIR"
+        VERIFY_TLS_DIR=""
+    fi
+    docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true
 }
 
 verify_db_wait_ready() {
@@ -31,7 +36,7 @@ verify_db_ensure_image() {
     verify_db_cleanup
     docker run -d --name "$CONTAINER" \
         -e POSTGRES_USER=replication -e POSTGRES_PASSWORD=password \
-        -e POSTGRES_DB=postgres -p "${HOST_PORT}:5432" "$BASE_IMAGE" >/dev/null
+        -e POSTGRES_DB=postgres -p "127.0.0.1:${HOST_PORT}:5432" "$BASE_IMAGE" >/dev/null
     verify_db_wait_ready
     # apt may partially fail on this base image (libcurl4-gnutls vs
     # libcurl3-gnutls); the toolchain is what matters. apt can also upgrade
@@ -78,22 +83,51 @@ verify_db_start() {
     fi
     verify_db_cleanup
     docker run -d --name "$CONTAINER" -e POSTGRES_USER=replication "${auth_env[@]}" \
-        -e POSTGRES_DB=postgres -p "${HOST_PORT}:5432" "$IMAGE_TAG" >/dev/null
+        -e POSTGRES_DB=postgres -p "127.0.0.1:${HOST_PORT}:5432" "$IMAGE_TAG" >/dev/null
     verify_db_wait_ready
 }
 
-# Self-signed server certificate made on the host (the image may lack the
-# openssl CLI), copied into $PGDATA, then ssl=on via reload.
+# Keep only the public CA on the host while the clients run. The leaf has
+# deliberately no IP SAN, so connecting by address cannot pass verify-full.
+verify_db_make_certs() (
+    set -eu
+    umask 077
+    cd "$1"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Replication Test CA" \
+        -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" -addext "subjectKeyIdentifier=hash" \
+        -keyout ca.key -out ca.crt 2>ca.log
+    openssl req -newkey rsa:2048 -nodes -subj /CN=localhost \
+        -keyout server.key -out server.csr 2>server.log
+    cat > server.ext <<'EOF'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:localhost
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid:always
+EOF
+    openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -set_serial 1 \
+        -days 1 -extfile server.ext -out server.crt
+    rm -f ca.key
+)
+
 verify_db_enable_ssl() {
-    local dir
-    dir=$(mktemp -d)
-    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
-        -keyout "$dir/server.key" -out "$dir/server.crt" >/dev/null 2>&1
+    VERIFY_TLS_DIR=$(mktemp -d)
+    local dir="$VERIFY_TLS_DIR"
+    verify_db_make_certs "$dir"
     docker cp "$dir/server.crt" "$CONTAINER:/var/lib/postgresql/data/server.crt" >/dev/null
     docker cp "$dir/server.key" "$CONTAINER:/var/lib/postgresql/data/server.key" >/dev/null
-    rm -rf "$dir"
+    rm -f "$dir/server.key"
     docker exec "$CONTAINER" bash -c \
         'chown postgres:postgres "$PGDATA/server.crt" "$PGDATA/server.key" && chmod 600 "$PGDATA/server.key"'
     docker exec "$CONTAINER" psql -U replication -d postgres -qAt \
         -c "ALTER SYSTEM SET ssl = on" -c "SELECT pg_reload_conf()" >/dev/null
+}
+
+verify_db_client_env() {
+    export PPSQL_VERIFY_SSLMODE="$1"
+    if [ "$1" = verify-full ]; then
+        export PPSQL_VERIFY_HOST=localhost
+        export PPSQL_VERIFY_SSLROOTCERT="${VERIFY_TLS_DIR:?TLS is not configured}/ca.crt"
+    fi
 }

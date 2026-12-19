@@ -11,7 +11,8 @@ session used TLS.  The same file is the input for the pcc native build.
 
 Environment (all optional):
   PPSQL_VERIFY_HOST/PORT/USER/PASSWORD/DBNAME  connection (127.0.0.1:55432)
-  PPSQL_VERIFY_SSLMODE      disable | prefer | require   (default disable)
+  PPSQL_VERIFY_SSLMODE      disable | prefer | require | verify-ca | verify-full (default disable)
+  PPSQL_VERIFY_SSLROOTCERT  PEM trust anchors for certificate verification
   PPSQL_VERIFY_EXPECT_AUTH  e.g. scram-sha-256; fail if another method ran
   PPSQL_VERIFY_EXPECT_TLS   1 or 0; fail if the session disagrees
   PPSQL_VERIFY_SLOT         slot name (default ppsql_verify_async)
@@ -39,6 +40,7 @@ SETTINGS = {
     "password": os.environ.get("PPSQL_VERIFY_PASSWORD", "password"),
     "dbname": os.environ.get("PPSQL_VERIFY_DBNAME", "postgres"),
     "sslmode": os.environ.get("PPSQL_VERIFY_SSLMODE", "disable"),
+    "sslrootcert": os.environ.get("PPSQL_VERIFY_SSLROOTCERT"),
     "application_name": "ppsql-live-verify-async",
 }
 
