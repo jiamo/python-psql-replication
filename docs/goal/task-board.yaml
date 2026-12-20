@@ -331,9 +331,9 @@ tasks:
     status: DONE_WEAK
     track: verification/pcc
     title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling on all four platforms"
-    latest_evidence: docs/goal/evidence/2026-12-19-async-ownership-tls.md
-    latest_update: "2026-12-19 UTC. On macOS arm64 local PCC 21bd27370 passed 29 native asyncio tests and all 24 suspension-root cases. Trust, SCRAM and verified TLS replication matched CPython. The earlier 16 readiness comparisons include a Windows PE on Wine."
-    open_boundary: "The Windows PE executed with Wine and made 12 WSAPoll calls in the idle case. Repeat the readiness checks on a Windows x64 kernel."
+    latest_evidence: docs/goal/evidence/2026-12-20-windows-kernel-asyncio.md
+    latest_update: "2026-12-20 UTC. Public PCC 2354b2072 passed all five native stream checks on Windows Server 2022 x64, including bounded idle waits, refused connections, final flush and backpressure."
+    open_boundary: "Match the Windows revision on Linux x86_64, Linux arm64 and macOS arm64, then verify trust and SCRAM replication with that revision."
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 135
