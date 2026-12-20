@@ -328,12 +328,12 @@ tasks:
 
   - id: PCC-P1-NATIVE-ASYNC-LOOP
     priority: P1
-    status: DONE_WEAK
+    status: DONE_STRONG
     track: verification/pcc
     title: "Native asyncio is event-driven: nonblocking connect and writes, readiness waits instead of 1 ms polling on all four platforms"
-    latest_evidence: docs/goal/evidence/2026-12-20-windows-kernel-asyncio.md
-    latest_update: "2026-12-20 UTC. Public PCC 2354b2072 passed all five native stream checks on Windows Server 2022 x64, including bounded idle waits, refused connections, final flush and backpressure."
-    open_boundary: "Match the Windows revision on Linux x86_64, Linux arm64 and macOS arm64, then verify trust and SCRAM replication with that revision."
+    latest_evidence: docs/goal/evidence/2026-12-20-four-platform-readiness.md
+    latest_update: "2026-12-20 UTC. Public PCC 2354b2072 passed 29 macOS arm64 tests, four stream programs on each Linux architecture and five checks on Windows Server 2022 x64. The same compiler built a native macOS replication reader that matched CPython with trust and SCRAM on PostgreSQL 15.20."
+    open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY"]
     rank: 135
