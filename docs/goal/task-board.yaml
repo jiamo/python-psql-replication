@@ -315,7 +315,7 @@ tasks:
     track: verification/pcc
     title: "Build the verified TLS provider and OpenSSL from source with pcc"
     latest_evidence: docs/goal/evidence/2026-12-23-tls-on-current-main.md
-    latest_update: "2026-12-23 UTC. The TLS commits were ported onto pcc main 9202a104a (local 0263ec544) and gateway main ee8adf9 (local b3cc15e). PCC rebuilt OpenSSL 3.4.1 and the provider without external tools in 424 s. SCRAM verify-full matched CPython on macOS arm64. The ported commits are unpublished."
+    latest_update: "2026-12-23 UTC. Published pcc c0a8f0334 rebuilt OpenSSL 3.4.1 and the published gateway b3cc15e provider without external tools in 469 s. SCRAM verify-full matched CPython on macOS arm64."
     open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P2-NATIVE-TLS"]
@@ -385,7 +385,7 @@ tasks:
     track: verification/pcc
     title: "Native TLS for the replication stream under pcc"
     latest_evidence: docs/goal/evidence/2026-12-23-tls-on-current-main.md
-    latest_update: "2026-12-23 DONE_STRONG: pcc 0263ec544 and pcc-gateway b3cc15e, ported onto current main, passed verify-full with SCRAM against PostgreSQL 15.20 on macOS arm64. Both sessions used TLS, all three changes and confirmed feedback matched CPython. The native start_tls test matched CPython on name and trust failures. The ported commits are unpublished."
+    latest_update: "2026-12-23 DONE_STRONG: published pcc c0a8f0334 and pcc-gateway b3cc15e passed verify-full with SCRAM against PostgreSQL 15.20 on macOS arm64. Both sessions used TLS, all three changes and confirmed feedback matched CPython. The native start_tls test matched CPython on name and trust failures."
     open_boundary: ""
     milestone: M5
     depends_on: ["PCC-P1-NATIVE-STREAM-VERIFY", "VERIFY-P1-TLS-IDENTITY"]

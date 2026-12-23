@@ -1,4 +1,4 @@
-# Native verified TLS on current PCC and gateway main
+# Native verified TLS on published PCC and gateway main
 
 The native TLS rows passed on 2026-12-19 with compiler and gateway commits
 that never reached either `main`. On 2026-12-23 UTC those commits were
@@ -58,9 +58,37 @@ PCC compiled 1,033 OpenSSL 3.4.1 units (938 libcrypto, 94 libssl) and the
 gateway provider with external tools disabled. The provider build took
 424.45 s with a 2,012,692,480-byte process-tree peak.
 
+## Published revisions
+
+The commits were published on 2026-12-23 UTC. The gateway commits kept
+their SHAs: `ee8adf9..b3cc15e`. pcc was rebased twice onto a moving main.
+The 26 intervening commits touched none of the ported files, and the TLS
+ledger hashes still match. pcc published `bf0d0f067..c0a8f0334`, with
+`e133cfe73` for asyncio `start_tls` and `c0a8f0334` for the OpenSSL C
+layouts.
+
+The checks were repeated on published pcc
+`c0a8f0334dbfb48519674eed1172934183dcf6e0` and gateway
+`b3cc15e3662edd57a2919dae28e60e173f5221af`.
+
+| Command | Result |
+| --- | --- |
+| `bash scripts/pcc_native_verify.sh --auth scram --sslmode verify-full` | PASS. Both sessions used TLS and SCRAM-SHA-256. The flush LSN was confirmed (CPython 1602730, native 160BED8). |
+| `bash scripts/pcc_native_verify.sh --auth scram` | PASS, plaintext, same binary |
+| `bash scripts/pcc_native_verify.sh --auth trust` | PASS, plaintext, same binary |
+| pcc: `pytest -n 0 -m integration tests/python/test_native_asyncio_start_tls.py` with this provider | 1 passed in 277.19 s, including the runtime rebuild for the new revision |
+
+| Artifact | Identity |
+| --- | --- |
+| Native client | SHA-256 `7f83dd6578434fbfc65aeffe93cbbcae8eef32316dc1c21cc2c60a60f99a5267`, compiled in 291 s at 2.75 GiB peak including the runtime rebuild, loads only libSystem |
+| Provider source | SHA-256 `153ccefcb98344326b020fb9ab489a610ba0f4858eeb229b34b585cf42b8d2f3` |
+| Provider image | SHA-256 `c4b3e5388297b037bc7f563b68b805a08a55a4caf9ed4237f4760a3a47012a96`, loads only libSystem besides its own install name |
+
+The provider build compiled the same 1,033 units in 468.60 s with a
+2,205,073,408-byte process-tree peak. The asyncio test files were not
+rerun on the published revision.
+
 ## Remaining
 
-- The five commits are local. Publishing them to pcc and pcc-gateway
-  `origin/main` needs separate authorization for each repository.
 - These checks ran on macOS arm64 only. Linux and Windows TLS execution,
   pcc1 compilation of the client and a TLS soak have not been run.
