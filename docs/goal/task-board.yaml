@@ -410,3 +410,22 @@ tasks:
       - "A native run streams a continuous write load for the recorded duration (120 s) with every change delivered once, slot confirmed_flush_lsn advancing, and RSS within the recorded bound (last-quarter peak <= 1.25 x first-quarter peak + 8 MiB); the same run on CPython is the reference."
     required_gates:
       - "bash scripts/pcc_native_verify.sh --soak 120"
+
+  - id: FIX-P1-OPTIONAL-PSYCOPG2
+    priority: P1
+    status: DONE_STRONG
+    track: packaging/dependencies
+    title: "Install psycopg2 only for the psycopg2 reader; the asyncio reader needs no third-party package"
+    latest_evidence: docs/goal/evidence/2026-12-24-optional-psycopg2.md
+    latest_update: "2026-12-24 DONE_STRONG: dependencies = []; psycopg2-binary moved to the psycopg2 extra. A wheel installed without extras has only psql-replication, imports AsyncLogicStreamReader and raises ModuleNotFoundError for psycopg2 from LogicStreamReader; with [psycopg2] it pulls psycopg2-binary 2.9.13 and LogicStreamReader imports. 130 offline tests pass. No ppsqlreplication/*.py changed, so the native gate inputs are unchanged. Not released."
+    open_boundary: ""
+    milestone: M5
+    depends_on: []
+    rank: 170
+    exit_criteria:
+      - "pyproject.toml has no required dependencies; psycopg2-binary is in the psycopg2 extra."
+      - "A wheel installed without extras imports AsyncLogicStreamReader with psycopg2 absent; LogicStreamReader raises ImportError naming the extra."
+      - "Installing the psycopg2 extra pulls psycopg2-binary and LogicStreamReader imports."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/"
+      - "wheel install check without and with the psycopg2 extra in fresh virtual environments"

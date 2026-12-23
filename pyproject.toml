@@ -12,9 +12,12 @@ authors = [
     {name = "jiamo", email = "life.130815@gmail.com"},
 ]
 requires-python = ">=3.8"
-dependencies = [
-    "psycopg2-binary",
-]
+dependencies = []
+
+[project.optional-dependencies]
+# Only LogicStreamReader uses psycopg2. AsyncLogicStreamReader and the
+# pgwire core use the standard library alone.
+psycopg2 = ["psycopg2-binary"]
 
 [tool.setuptools.packages.find]
 include = ["ppsqlreplication*"]

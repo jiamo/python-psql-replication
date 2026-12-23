@@ -11,6 +11,17 @@ Purpose
 Python replication for postgres logic decoder streaming. The API is similar
 to `python-mysql-replication <https://github.com/noplay/python-mysql-replication>`_.
 
+Install
+-------
+
+The asyncio reader and the protocol core use only the standard library::
+
+    pip install psql-replication
+
+``LogicStreamReader`` is built on psycopg2. Install it with the extra::
+
+    pip install "psql-replication[psycopg2]"
+
 How to
 ------
 
