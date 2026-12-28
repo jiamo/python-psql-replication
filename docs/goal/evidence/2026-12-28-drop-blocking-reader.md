@@ -50,3 +50,23 @@ The native gate (`scripts/pcc_native_verify.sh`) was not rerun. Its program,
 `scripts/live_verify_async.py`, never imports the removed module; the last
 native pass (pcc `a06a4b7be`, task `FIX-P1-DROP-PSYCOPG2`) compiled it in only
 as unused code.
+
+## Release
+
+On the maintainer's request 0.1.0 was released the same day:
+
+- GitHub release `0.1.0` targets `8fef3b4739b6f26b67e6c097885a2a5014da904e`
+  (origin/master). It triggered `Publish to PyPI` run 52307287874, which
+  succeeded.
+- PyPI 0.1.0 has no `requires_dist` and two files:
+  - `psql_replication-0.1.0-py3-none-any.whl` sha256
+    `db64d34dc379c1453f6bc95deec37847ff70f44447c1da1eaf642a068055248d`
+  - `psql_replication-0.1.0.tar.gz` sha256
+    `3619cb336db9a96f9c3a2d4a6fcdc84cff5b20e4c9570bb37bffe03263a1d527`
+  CI built these itself, so their digests differ from a local build of the
+  same commit. Before the release, a local build of that commit passed
+  `twine check --strict`.
+- Installed from PyPI with `--no-cache` into a fresh CPython 3.15 venv:
+  only `psql-replication 0.1.0` is installed, the package has the seven
+  modules above, `AsyncLogicStreamReader` imports and `LogicStreamReader`
+  raises ImportError.

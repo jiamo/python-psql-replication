@@ -456,7 +456,7 @@ tasks:
     track: packaging/api
     title: "Remove the blocking LogicStreamReader; AsyncLogicStreamReader is the only reader"
     latest_evidence: docs/goal/evidence/2026-12-28-drop-blocking-reader.md
-    latest_update: "2026-12-28 DONE_STRONG: logic_stream.py, its 38 tests and live_verify.py removed; __all__ is AsyncLogicStreamReader only and LogicStreamReader no longer imports; version 0.1.0 in pyproject.toml and __version__, README has an upgrade note; nothing published. 115 offline tests pass; live_verify.sh passes the asyncio reader in plaintext, require and verify-full with SCRAM; the 0.1.0 wheel imports in a fresh venv with no other package. Native gate not rerun (its program never imported the removed module)."
+    latest_update: "2026-12-28 DONE_STRONG: logic_stream.py, its 38 tests and live_verify.py removed; __all__ is AsyncLogicStreamReader only and LogicStreamReader no longer imports; version 0.1.0 in pyproject.toml and __version__, README has an upgrade note; released as 0.1.0 (GitHub release on 8fef3b4, PyPI publish run 52307287874, verified by a fresh install from PyPI). 115 offline tests pass; live_verify.sh passes the asyncio reader in plaintext, require and verify-full with SCRAM; the 0.1.0 wheel imports in a fresh venv with no other package. Native gate not rerun (its program never imported the removed module)."
     open_boundary: ""
     milestone: M5
     depends_on: ["FIX-P1-DROP-PSYCOPG2"]
@@ -464,7 +464,7 @@ tasks:
     exit_criteria:
       - "ppsqlreplication has no logic_stream module and exports only AsyncLogicStreamReader; importing LogicStreamReader fails."
       - "README, AGENTS.md, docstrings and scripts no longer describe a blocking reader; the README states the 0.1.0 break and how to migrate."
-      - "Version is 0.1.0 in pyproject.toml and ppsqlreplication.__version__; nothing is published."
+      - "Version is 0.1.0 in pyproject.toml and ppsqlreplication.__version__."
       - "Offline tests pass and live_verify.sh passes the asyncio reader in plaintext, require and verify-full with SCRAM."
     required_gates:
       - ".venv/bin/python -m pytest -q tests/"
