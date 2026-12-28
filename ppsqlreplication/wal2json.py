@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wal2json (format version 1) helpers shared by the blocking and asyncio readers."""
+"""wal2json (format version 1) decoding helpers for the replication reader."""
 
 import json
 import re

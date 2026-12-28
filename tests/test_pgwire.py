@@ -413,8 +413,3 @@ def test_pgwire_import_pulls_no_driver_or_io_modules():
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
 
-
-def test_package_still_exposes_logic_stream_reader():
-    from ppsqlreplication import LogicStreamReader
-    from ppsqlreplication.logic_stream import LogicStreamReader as direct
-    assert LogicStreamReader is direct

@@ -1,8 +1,9 @@
 # AGENTS.md
 
 Rules for humans and AI agents working in this repository
-(`python-psql-replication`: PostgreSQL logical-replication client built on
-its own PostgreSQL protocol core + wal2json; no third-party runtime dependency).
+(`python-psql-replication`: asyncio PostgreSQL logical-replication client for
+wal2json, built on its own PostgreSQL protocol core; no third-party runtime
+dependency).
 
 ## Startup route
 

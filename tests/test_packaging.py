@@ -1,7 +1,12 @@
-"""The package needs no third-party module: neither reader imports psycopg2."""
+"""The package needs no third-party module and has one reader."""
+import importlib
 import os
 import subprocess
 import sys
+
+import pytest
+
+import ppsqlreplication
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -11,8 +16,8 @@ import sys
 sys.modules["psycopg2"] = None
 sys.modules["psycopg2.extras"] = None
 
-from ppsqlreplication import AsyncLogicStreamReader, LogicStreamReader
-from ppsqlreplication import aio, logic_stream, packet, pgwire, row_event, util, wal2json
+from ppsqlreplication import AsyncLogicStreamReader
+from ppsqlreplication import aio, packet, pgwire, row_event, util, wal2json
 
 loaded = sorted(name for name, module in sys.modules.items()
                 if name.startswith("psycopg2") and module is not None)
@@ -21,7 +26,7 @@ print("ok")
 """
 
 
-def test_both_readers_import_without_psycopg2():
+def test_reader_imports_without_psycopg2():
     result = subprocess.run(
         [sys.executable, "-c", PROBE],
         cwd=ROOT,
@@ -31,3 +36,11 @@ def test_both_readers_import_without_psycopg2():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "ok"
+
+
+def test_blocking_reader_is_gone():
+    assert ppsqlreplication.__all__ == ["AsyncLogicStreamReader"]
+    with pytest.raises(ImportError):
+        from ppsqlreplication import LogicStreamReader  # noqa: F401
+    with pytest.raises(ImportError):
+        importlib.import_module("ppsqlreplication.logic_stream")

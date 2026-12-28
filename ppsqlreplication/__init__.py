@@ -1,13 +1,10 @@
-__version__ = "0.0.8"
+__version__ = "0.1.0"
 
-__all__ = ["LogicStreamReader", "AsyncLogicStreamReader"]
+__all__ = ["AsyncLogicStreamReader"]
 
 
 def __getattr__(name):
-    # Import lazily so a program loads only the reader it uses.
-    if name == "LogicStreamReader":
-        from .logic_stream import LogicStreamReader
-        return LogicStreamReader
+    # Import lazily so that importing a submodule does not load the reader.
     if name == "AsyncLogicStreamReader":
         from .aio import AsyncLogicStreamReader
         return AsyncLogicStreamReader

@@ -269,7 +269,7 @@ def _is_retryable(error):
 
 
 class AsyncLogicStreamReader(object):
-    """asyncio counterpart of :class:`ppsqlreplication.LogicStreamReader`.
+    """Logical replication reader for wal2json over asyncio streams.
 
     ``await fetchone()`` returns the next non-empty list of row events.  While
     the stream is idle it waits on socket readability (no sleep polling),
@@ -420,7 +420,7 @@ class AsyncLogicStreamReader(object):
         now = time.monotonic()
         if now >= self._next_status:
             # Periodic feedback; while idle this advances the slot to the end
-            # of the last decoded transaction, like the blocking reader.
+            # of the last decoded transaction.
             await self.send_feedback(max(self.next_lsn, self.flush_lsn))
             now = time.monotonic()
         wait = self._next_status - now

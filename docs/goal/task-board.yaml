@@ -449,3 +449,23 @@ tasks:
       - ".venv/bin/python -m pytest -q tests/"
       - "bash scripts/live_verify.sh"
       - "bash scripts/pcc_native_verify.sh --auth trust"
+
+  - id: FIX-P1-DROP-BLOCKING-READER
+    priority: P1
+    status: DONE_STRONG
+    track: packaging/api
+    title: "Remove the blocking LogicStreamReader; AsyncLogicStreamReader is the only reader"
+    latest_evidence: docs/goal/evidence/2026-12-28-drop-blocking-reader.md
+    latest_update: "2026-12-28 DONE_STRONG: logic_stream.py, its 38 tests and live_verify.py removed; __all__ is AsyncLogicStreamReader only and LogicStreamReader no longer imports; version 0.1.0 in pyproject.toml and __version__, README has an upgrade note; nothing published. 115 offline tests pass; live_verify.sh passes the asyncio reader in plaintext, require and verify-full with SCRAM; the 0.1.0 wheel imports in a fresh venv with no other package. Native gate not rerun (its program never imported the removed module)."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["FIX-P1-DROP-PSYCOPG2"]
+    rank: 190
+    exit_criteria:
+      - "ppsqlreplication has no logic_stream module and exports only AsyncLogicStreamReader; importing LogicStreamReader fails."
+      - "README, AGENTS.md, docstrings and scripts no longer describe a blocking reader; the README states the 0.1.0 break and how to migrate."
+      - "Version is 0.1.0 in pyproject.toml and ppsqlreplication.__version__; nothing is published."
+      - "Offline tests pass and live_verify.sh passes the asyncio reader in plaintext, require and verify-full with SCRAM."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/"
+      - "bash scripts/live_verify.sh"
