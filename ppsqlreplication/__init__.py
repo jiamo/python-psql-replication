@@ -4,8 +4,7 @@ __all__ = ["LogicStreamReader", "AsyncLogicStreamReader"]
 
 
 def __getattr__(name):
-    # Import lazily so the psycopg2-free modules (pgwire, aio) can be used
-    # without psycopg2 installed, e.g. when compiled natively by pcc.
+    # Import lazily so a program loads only the reader it uses.
     if name == "LogicStreamReader":
         from .logic_stream import LogicStreamReader
         return LogicStreamReader

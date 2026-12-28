@@ -2,7 +2,7 @@
 
 Rules for humans and AI agents working in this repository
 (`python-psql-replication`: PostgreSQL logical-replication client built on
-psycopg2 + wal2json).
+its own PostgreSQL protocol core + wal2json; no third-party runtime dependency).
 
 ## Startup route
 
@@ -36,7 +36,7 @@ requests given as ordinary prose ("add a P0 task: fix X"). Protocol details:
 
 ## Development
 
-- Python >= 3.8. Local venv at `.venv/` (`pytest`, `psycopg2-binary`).
+- Python >= 3.8. Local venv at `.venv/` (`pytest`).
 - Run tests: `.venv/bin/python -m pytest -q tests/`
 - Library tests are offline: they use fake cursors/connections, never a live
   PostgreSQL server.

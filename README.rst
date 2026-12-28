@@ -14,13 +14,9 @@ to `python-mysql-replication <https://github.com/noplay/python-mysql-replication
 Install
 -------
 
-The asyncio reader and the protocol core use only the standard library::
+The package has no dependencies; both readers use only the standard library::
 
     pip install psql-replication
-
-``LogicStreamReader`` is built on psycopg2. Install it with the extra::
-
-    pip install "psql-replication[psycopg2]"
 
 How to
 ------
@@ -30,15 +26,37 @@ Before you start:
 1. create_replication_slot
 2. set postgres config
 
-asyncio reader (no psycopg2)
-----------------------------
+Both readers speak the PostgreSQL protocol themselves:
+``ppsqlreplication.pgwire`` is a sans-I/O core, ``LogicStreamReader`` drives it
+with blocking sockets and ``AsyncLogicStreamReader`` with ``asyncio`` streams.
+They support trust, password, MD5 and SCRAM-SHA-256 authentication and
+libpq-style ``sslmode``. Connection settings are a libpq keyword/value string
+or a dict with ``host``, ``port``, ``user``, ``password``, ``dbname``,
+``application_name``, ``sslmode``, ``sslrootcert`` and ``connect_timeout``
+(TCP only). While a reader is fetching it answers server keepalives and sends
+flush feedback every ``status_interval`` seconds.
 
-``AsyncLogicStreamReader`` speaks the PostgreSQL protocol itself
-(``ppsqlreplication.pgwire`` is a sans-I/O core; ``ppsqlreplication.aio``
-drives it with ``asyncio`` streams). It supports trust, password, MD5 and
-SCRAM-SHA-256 authentication and libpq-style ``sslmode`` (TLS needs Python
-3.11+). While idle it waits on the socket, answers server keepalives and
-sends flush feedback every ``status_interval`` seconds::
+Blocking reader
+---------------
+
+``fetchone()`` returns None as soon as nothing is waiting, so iteration stops
+when the stream is idle. ``blocking=True`` waits for the next transaction::
+
+    from ppsqlreplication import LogicStreamReader
+
+    with LogicStreamReader(
+            "host=127.0.0.1 port=5432 user=replication password=secret dbname=postgres",
+            slot_name="my_wal2json_slot", blocking=True) as reader:
+        for events in reader:
+            for event in events:
+                print(type(event).__name__, event.schema, event.table, event.row)
+            reader.send_feedback()
+
+asyncio reader
+--------------
+
+TLS needs Python 3.11+ (``StreamWriter.start_tls``). While idle the reader
+waits on the socket::
 
     import asyncio
     from ppsqlreplication import AsyncLogicStreamReader
@@ -83,4 +101,4 @@ Reference
 ---------
 
 - https://www.postgresql.org/docs/10/static/logicaldecoding-example.html
-- http://initd.org/psycopg/docs/advanced.html#replication-support
+- https://www.postgresql.org/docs/current/protocol-replication.html

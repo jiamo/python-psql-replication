@@ -429,3 +429,23 @@ tasks:
     required_gates:
       - ".venv/bin/python -m pytest -q tests/"
       - "wheel install check without and with the psycopg2 extra in fresh virtual environments"
+
+  - id: FIX-P1-DROP-PSYCOPG2
+    priority: P1
+    status: DONE_STRONG
+    track: packaging/dependencies
+    title: "LogicStreamReader runs on the pgwire core with blocking sockets; the package has no psycopg2 dependency"
+    latest_evidence: docs/goal/evidence/2026-12-28-drop-psycopg2.md
+    latest_update: "2026-12-28 DONE_STRONG: LogicStreamReader drives pgwire with blocking sockets (same constructor, fetchone, iteration, send_feedback, close); pyproject.toml has no dependencies and no extra; nothing imports psycopg2. 153 offline tests pass (3 runs); wheel tests pass without psycopg2 on CPython 3.15.3 (121) and 3.8.20 (114, 7 TLS skips); live_verify.sh passes blocking and asyncio readers in plaintext, require and verify-full with SCRAM; native trust gate passes on pcc a06a4b7be. Settings are TCP keyword/value or dict only, as in the asyncio reader."
+    open_boundary: ""
+    milestone: M5
+    depends_on: ["FIX-P1-OPTIONAL-PSYCOPG2"]
+    rank: 180
+    exit_criteria:
+      - "No file under ppsqlreplication/, tests/ or scripts/ imports psycopg2; pyproject.toml has no dependencies and no psycopg2 extra."
+      - "LogicStreamReader keeps its constructor arguments, fetchone(), iteration, send_feedback() and close(), streams over the scripted fake backend (auth methods, filters, keepalive replies, feedback, reconnect from the flush LSN, TLS modes) and is verified live against Docker PostgreSQL with SCRAM in plaintext and verify-full TLS."
+      - "The native asyncio gate still passes."
+    required_gates:
+      - ".venv/bin/python -m pytest -q tests/"
+      - "bash scripts/live_verify.sh"
+      - "bash scripts/pcc_native_verify.sh --auth trust"

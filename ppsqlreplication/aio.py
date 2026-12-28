@@ -420,7 +420,7 @@ class AsyncLogicStreamReader(object):
         now = time.monotonic()
         if now >= self._next_status:
             # Periodic feedback; while idle this advances the slot to the end
-            # of the last decoded transaction, like the psycopg2 reader.
+            # of the last decoded transaction, like the blocking reader.
             await self.send_feedback(max(self.next_lsn, self.flush_lsn))
             now = time.monotonic()
         wait = self._next_status - now
